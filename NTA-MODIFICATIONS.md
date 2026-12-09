@@ -1,0 +1,120 @@
+# NTA modifications to RustDesk
+
+This repository is a modified version of [RustDesk](https://github.com/rustdesk/rustdesk)
+(tag `1.5.5`, commit `c8fcee5`), made by National Technology Associates (NTA) for its
+NTA Remote service. RustDesk is licensed under the GNU Affero General Public License v3.0
+(see `LICENCE`). These modifications are released under the same licence. RustDesk's copyright
+notices are kept; "RustDesk" is a trademark of its owners and NTA's apps are not RustDesk
+products.
+
+Branch `nta` holds the changes on top of the upstream tag, so `git diff 1.5.5..nta` shows all of
+them.
+
+## The three apps
+
+One code base builds three apps. The variant is chosen at build time with the environment variable
+`NTA_VARIANT`; without it the tree still builds plain RustDesk.
+
+| `NTA_VARIANT` | App | App name (service, folder, exe, URI scheme) | macOS bundle id |
+| --- | --- | --- | --- |
+| `host` | NTA Remote Host | `NTA-Remote-Host` | `com.ntechassoc.remote.host` |
+| `quick-support` | NTA Quick Support | `NTA-Quick-Support` | `com.ntechassoc.remote.quicksupport` |
+| `viewer` | NTA Remote Viewer | `NTA-Remote-Viewer` | `com.ntechassoc.remote.viewer` |
+
+The app names contain no spaces on purpose. RustDesk uses the app name unquoted in its Windows
+`sc create` service commands and as the exe, folder, IPC and URI scheme name, and only expects
+letters, digits and hyphens. The name people see ("NTA Remote Host") is a separate
+`nta-display-name` setting, used in translated text and as the macOS display name.
+
+### Settings per variant (`nta/variants/*.json`)
+
+The settings are RustDesk custom-client settings, in the same JSON format as a `custom.txt`. All
+three variants have the following built in and locked as overrides, which users cannot change:
+ID and relay server `remote.ntechassoc.com`, API server `https://remote.ntechassoc.com`, the
+server key, no RustDesk update checks or auto-update, and hidden server settings. WebSocket is off
+by default.
+
+* **Host**: incoming only. Installs as a service. Uses the permanent password only (set by the
+  enrolment script with `--password`). Approval is by password, so access is unattended. Hidden:
+  security settings and "Stop service". Account and address book are off, and the ID cannot be
+  changed. The CLI the NTA Remote enrolment script uses (`--silent-install`, `--option`,
+  `--password`, `--get-id`, `--assign ...`) is unchanged. `--option` on a locked server key is
+  accepted and ignored.
+* **Quick Support**: incoming only, one-time password only. Installation, settings, account and
+  address book are disabled, and the permanent password cannot be set. It runs from the
+  downloaded exe without installing.
+* **Viewer**: outgoing only, so it never registers with the ID server and never sends
+  heartbeat/sysinfo. Technician computers therefore no longer show up as hosts. Sign-in (including
+  2FA) and address books work as before. New sessions default to "scale adaptive" view and muted
+  audio, and both can be changed per session.
+
+## What changed, file by file
+
+Rust (all hooks are no-ops when `NTA_VARIANT` is not set):
+
+* `src/nta.rs` (new): embeds `nta/variants/<variant>.json` chosen by `NTA_VARIANT` and applies it.
+* `src/common.rs`: `load_custom_client()` / `read_custom_client()` apply the embedded settings
+  first. The part of `read_custom_client()` that applies a verified config was split out
+  unchanged into `apply_custom_client()`. The embedded settings use this same code path, without
+  the signature check, because they are compiled in. `do_check_software_update()` does nothing in
+  NTA builds.
+* `src/platform/windows.rs`: `get_license_from_exe_name()` is disabled in NTA builds, so renaming
+  the exe cannot point it at another server.
+* `src/lang.rs`: translated text uses the display name ("NTA Remote Host") instead of the app
+  name.
+* `src/lib.rs`: `mod nta`.
+* `build.rs`: rejects an unknown `NTA_VARIANT`.
+
+Flutter UI:
+
+* `flutter/lib/common.dart`, `flutter/lib/desktop/pages/server_page.dart`: accent colour changed
+  from RustDesk blue to NTA crimson `#B50937`. The layout is unchanged.
+* `flutter/lib/common/widgets/peer_card.dart`: peer cards and tiles show the friendly name (alias,
+  else hostname) as the title and the ID underneath.
+* `flutter/lib/nta.dart` (new), `flutter/lib/desktop/pages/desktop_home_page.dart`: the
+  incoming-only NTA apps show the computer name above the ID.
+* `flutter/assets/logo.png`, `logo_light.png`, `logo_dark.png` (new): NTA logo at the top of the
+  main window.
+
+Build and branding:
+
+* `nta/apply_variant.py` (new): run before building a variant. It copies that variant's icons and
+  sets the Windows version resource (`Runner.rc`) and the macOS product name, bundle id,
+  display name and URL scheme. It also points `build.py`'s macOS service copy at the renamed
+  bundle. It edits the working tree, so run it on a clean checkout.
+* `nta/branding/` (new): icon sets per variant, generated by `gen_icons.py` from the NTA brand art
+  in `nta/branding/source/`. **These are placeholders** until final icon art exists.
+* `nta/verify/` (new): a small test crate. It runs each variant's settings through the real
+  RustDesk custom-client code (copied out of `src/common.rs` at build time) and checks the result:
+  incoming/outgoing only, locked servers, update checks off, viewer defaults. Run it with
+  `cd nta/verify && cargo test`. It needs only `hbb_common` and `base`, not the media libraries.
+* `.github/workflows/nta-build.yml` (new): Windows x64 builds of all three apps (self-extracting
+  exe, plus MSI for Host and Viewer) and macOS arm64 + x86_64 builds of the Viewer (Host and
+  Quick Support on request). It includes optional Azure Artifact Signing, Apple Developer ID
+  signing and notarization. Upstream workflows are unchanged. They only trigger on `master` and on
+  RustDesk version tags.
+* `NTA-MODIFICATIONS.md` (this file).
+
+## Building locally
+
+```bash
+python3 nta/apply_variant.py viewer      # host | quick-support | viewer
+export NTA_VARIANT=viewer
+python3 build.py --flutter ...           # as upstream; see .github/workflows/nta-build.yml
+git checkout -- .                        # undo apply_variant.py's edits afterwards
+```
+
+## Source code for recipients (AGPL-3.0)
+
+NTA distributes these apps to its staff and customers in binary form. Under the AGPL, everyone who
+receives a binary must be able to get the corresponding source code. NTA meets this as follows:
+
+* This repository, including the `nta` branch and the `nta-v*` tags each release is built from, is
+  the corresponding source. The build workflow is part of it.
+* The NTA Remote download pages should link to the source next to each download. The NTA Remote
+  manager already serves an "Open-source notices" page at `/source/`, which is the natural place:
+  link this repository and the tag each released build came from. The apps' About page still
+  carries RustDesk's copyright line and links, and its licence is AGPL-3.0. If the repository is private, offer the source
+  there as a download (for example the tag's source archive) for at least as long as the binaries
+  are distributed.
+* Keep `LICENCE` and this file with the source, and do not remove RustDesk's copyright notices.

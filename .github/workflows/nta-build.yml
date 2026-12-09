@@ -1,0 +1,474 @@
+# NTA Remote apps: NTA Remote Host, NTA Quick Support and NTA Remote Viewer.
+# Trimmed from flutter-build.yml (Windows x64 and macOS jobs). See NTA-MODIFICATIONS.md.
+#
+# Runs on pushes to the `nta` branch, on `nta-v*` tags and by hand. Upstream's own workflows only
+# react to `master` and to RustDesk's version tags, so they stay idle in the fork.
+#
+# Signing is optional: with no secrets the same builds are produced unsigned.
+#   Windows (Azure Artifact Signing):
+#     secrets AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET  (app registration with the
+#             "Artifact Signing Certificate Profile Signer" role on the signing account)
+#     vars    AZURE_SIGNING_ACCOUNT, AZURE_CERT_PROFILE,
+#             AZURE_SIGNING_ENDPOINT (optional, default https://eus.codesigning.azure.net/)
+#   macOS (Developer ID + notarization):
+#     secrets MACOS_CERT_P12_BASE64, MACOS_CERT_PASSWORD  (Developer ID Application cert, .p12)
+#             APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD  (app-specific password for notarytool)
+name: NTA build
+
+on:
+  workflow_dispatch:
+    inputs:
+      mac-all-variants:
+        description: "Also build Host and Quick Support for macOS (Viewer is always built)"
+        type: boolean
+        default: false
+  push:
+    branches:
+      - nta
+    tags:
+      - "nta-v*"
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nta-build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  RUST_VERSION: "1.75" # Windows, as upstream (sciter ABI note in flutter-build.yml)
+  MAC_RUST_VERSION: "1.81"
+  LLVM_VERSION: "15.0.6"
+  FLUTTER_VERSION: "3.24.5"
+  FLUTTER_MACOS_ARM_VERSION: "3.44.9"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+  VERSION: "1.5.5"
+  # Release builds (tags) neither restore nor save caches, as upstream does for published builds.
+  NTA_RELEASE: ${{ startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  generate-bridge:
+    uses: ./.github/workflows/bridge.yml
+    with:
+      use-cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+  mac-matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        shell: bash
+        env:
+          ALL: ${{ inputs.mac-all-variants || false }}
+        run: |
+          if [ "$ALL" = "true" ]; then variants='["viewer","host","quick-support"]'; else variants='["viewer"]'; fi
+          echo "matrix={\"variant\":$variants,\"arch\":[\"aarch64\",\"x86_64\"]}" >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: windows x64 ${{ matrix.variant }}
+    needs: [generate-bridge]
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [host, quick-support, viewer]
+    env:
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Brand the tree as ${{ matrix.variant }}
+        shell: bash
+        run: python3 nta/apply_variant.py ${{ matrix.variant }} --github-env
+
+      - name: Restore bridge files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bridge-artifact
+          path: ./
+
+      - name: Install LLVM and Clang
+        uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
+        with:
+          version: ${{ env.LLVM_VERSION }}
+
+      - name: Install flutter
+        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
+        with:
+          channel: "stable"
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          architecture: x64
+
+      - name: Replace engine with rustdesk custom flutter engine
+        run: |
+          flutter precache --windows
+          Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
+          if ((Get-FileHash windows-x64-release.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'windows-x64-release.zip: SHA-256 mismatch' }
+          Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
+          mv -Force windows-x64-release/*  C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+
+      - name: Patch flutter
+        shell: bash
+        run: |
+          FLUTTER_ROOT_DIR="$(dirname "$(dirname "$(which flutter)")")"
+          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff "$FLUTTER_ROOT_DIR"
+          cd "$FLUTTER_ROOT_DIR"
+          git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+
+      - name: Get Flutter packages (lockfile enforced)
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: x86_64-pc-windows-msvc
+          components: "rustfmt"
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgDirectory: C:\vcpkg
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+          doNotCache: true
+
+      - name: Restore vcpkg binary cache
+        id: vcpkg-cache
+        if: env.NTA_RELEASE != 'true'
+        uses: ./.github/actions/vcpkg-cache-restore
+        with:
+          name: nta-x86_64-pc-windows-msvc
+
+      - name: Install vcpkg dependencies
+        shell: bash
+        env:
+          VCPKG_BINARY_SOURCES: ${{ steps.vcpkg-cache.outputs.binary-sources || 'clear' }}
+          VCPKG_DEFAULT_HOST_TRIPLET: x64-windows-static
+        run: |
+          if ! "$VCPKG_ROOT/vcpkg" install --triplet x64-windows-static --x-install-root="$VCPKG_ROOT/installed"; then
+            find "${VCPKG_ROOT}/" -name "*.log" | while read -r f; do echo "$f:"; cat "$f"; done
+            exit 1
+          fi
+
+      - name: Save vcpkg binary cache
+        if: env.NTA_RELEASE != 'true' && matrix.variant == 'host'
+        uses: ./.github/actions/vcpkg-cache-save
+        with:
+          name: nta-x86_64-pc-windows-msvc
+
+      - name: Build ${{ env.NTA_DISPLAY_NAME }}
+        # NTA_VARIANT (set by apply_variant.py) selects the embedded settings in src/nta.rs.
+        run: |
+          python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
+          mv ./flutter/build/windows/x64/runner/Release ./dist
+          mv ./dist/rustdesk.exe "./dist/$env:NTA_APP_NAME.exe"
+          $reported = (& "./dist/$env:NTA_APP_NAME.exe" --version | Out-String).Trim()
+          Write-Host "Built $env:NTA_DISPLAY_NAME $reported"
+
+      - name: Add virtual display and printer drivers
+        if: matrix.variant == 'host'
+        run: |
+          Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
+          if ((Get-FileHash usbmmidd_v2.zip -Algorithm SHA256).Hash -ne '629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51') { throw 'usbmmidd_v2.zip: SHA-256 mismatch' }
+          Expand-Archive usbmmidd_v2.zip -DestinationPath .
+          Remove-Item -Path usbmmidd_v2\Win32 -Recurse
+          Remove-Item -Path "usbmmidd_v2\deviceinstaller64.exe", "usbmmidd_v2\deviceinstaller.exe", "usbmmidd_v2\usbmmidd.bat"
+          mv -Force .\usbmmidd_v2 ./dist
+          Invoke-WebRequest -Uri https://github.com/rustdesk/hbb_common/releases/download/driver/rustdesk_printer_driver_v4-1.4.zip -OutFile rustdesk_printer_driver_v4-1.4.zip
+          Invoke-WebRequest -Uri https://github.com/rustdesk/hbb_common/releases/download/driver/printer_driver_adapter.zip -OutFile printer_driver_adapter.zip
+          if ((Get-FileHash rustdesk_printer_driver_v4-1.4.zip -Algorithm SHA256).Hash -ne 'c4cf4d3b48c4d9079b243edc43bb1db03b076282bc259c9f49883e9db20fa8b5') { throw 'printer driver: SHA-256 mismatch' }
+          if ((Get-FileHash printer_driver_adapter.zip -Algorithm SHA256).Hash -ne 'e90e5d52c8807b4c6293c78a52479338715e0bf396b1b34802777b8c452e6781') { throw 'printer adapter: SHA-256 mismatch' }
+          Expand-Archive rustdesk_printer_driver_v4-1.4.zip -DestinationPath .
+          mkdir ./dist/drivers
+          mv -Force .\rustdesk_printer_driver_v4-1.4 ./dist/drivers/RustDeskPrinterDriver
+          Expand-Archive printer_driver_adapter.zip -DestinationPath .
+          mv -Force .\printer_driver_adapter.dll ./dist
+
+      - name: Copy Runner.res for the self-extracting packer
+        shell: bash
+        run: |
+          runner_res=$(find . -name "Runner.res" | head -n 1)
+          test -n "$runner_res"
+          cp "$runner_res" ./libs/portable/Runner.res
+
+      - name: Upload unsigned app folder
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ env.NTA_ARTIFACT }}-windows-x64-unsigned-folder
+          path: dist
+          retention-days: 7
+
+      - name: Sign app files (Azure Artifact Signing)
+        if: env.AZURE_CLIENT_ID != ''
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT || 'https://eus.codesigning.azure.net/' }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          # top level only: the driver folders keep their vendors' signatures
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: exe,dll
+          files-folder-recurse: false
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Build self-extracting exe
+        shell: bash
+        run: |
+          sed -i '/dpiAware/d' res/manifest.xml
+          pushd ./libs/portable
+          pip3 install -r requirements.txt
+          python3 ./generate.py -f ../../dist/ -o . -e "../../dist/${NTA_APP_NAME}.exe"
+          popd
+          mkdir -p ./out
+          mv ./target/release/rustdesk-portable-packer.exe "./out/${NTA_ARTIFACT}-${VERSION}-x64.exe"
+
+      - name: Add MSI build tools
+        if: matrix.variant != 'quick-support'
+        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
+
+      - name: Build MSI
+        # Optional: the exe above is the main deliverable, so an MSI failure does not fail the job.
+        if: matrix.variant != 'quick-support'
+        continue-on-error: true
+        run: |
+          $connType = if ('${{ matrix.variant }}' -eq 'host') { 'incoming' } else { 'outgoing' }
+          pushd ./res/msi
+          python preprocess.py --arp -d ../../dist --app-name "$env:NTA_APP_NAME" --custom --conn-type $connType --manufacturer "National Technology Associates"
+          nuget restore msi.sln
+          msbuild msi.sln -p:Configuration=Release -p:Platform=x64 /p:TargetVersion=Windows10
+          $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
+          mv $msi.FullName "../../out/$env:NTA_ARTIFACT-$env:VERSION-x64.msi"
+          popd
+
+      - name: Sign installers (Azure Artifact Signing)
+        if: env.AZURE_CLIENT_ID != ''
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT || 'https://eus.codesigning.azure.net/' }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\out
+          files-folder-filter: exe,msi
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Checksums
+        shell: bash
+        run: cd out && sha256sum ./* | tee SHA256SUMS.txt
+
+      - name: Upload ${{ env.NTA_DISPLAY_NAME }} for Windows
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ env.NTA_ARTIFACT }}-windows-x64${{ env.AZURE_CLIENT_ID == '' && '-unsigned' || '' }}
+          path: out
+          if-no-files-found: error
+
+  macos:
+    name: macos ${{ matrix.arch }} ${{ matrix.variant }}
+    needs: [generate-bridge, mac-matrix]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'macos-26' || 'macos-26-intel' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.mac-matrix.outputs.matrix) }}
+    env:
+      MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Brand the tree as ${{ matrix.variant }}
+        run: python3 nta/apply_variant.py ${{ matrix.variant }} --github-env
+
+      - name: Import the Developer ID certificate
+        if: env.MACOS_CERT_P12_BASE64 != ''
+        uses: apple-actions/import-codesign-certs@253ddeeac23f2bdad1646faac5c8c2832e800071 # v1
+        with:
+          p12-file-base64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          p12-password: ${{ secrets.MACOS_CERT_PASSWORD }}
+          keychain: nta
+          keychain-password: ${{ secrets.MACOS_CERT_PASSWORD }}
+
+      - name: Install build runtime
+        run: |
+          brew install llvm create-dmg
+          command -v pkg-config >/dev/null || brew install pkg-config
+
+      - name: Install NASM
+        run: |
+          wget https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/macosx/nasm-2.16.03-macosx.zip
+          echo "0d29bcd8a5fc617333f4549c7c1f93d1866a4a0915c40359e0a8585bb1a5aa75  nasm-2.16.03-macosx.zip" | shasum -a 256 -c -
+          unzip nasm-2.16.03-macosx.zip
+          sudo cp nasm-2.16.03/nasm /usr/local/bin/nasm
+
+      - name: Install flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: "stable"
+          flutter-version: ${{ matrix.arch == 'aarch64' && env.FLUTTER_MACOS_ARM_VERSION || env.FLUTTER_VERSION }}
+
+      - name: Keep CocoaPods for Flutter 3.44 (arm64)
+        if: matrix.arch == 'aarch64'
+        run: flutter config --no-enable-swift-package-manager
+
+      - name: Patch flutter (3.24.5, x86_64)
+        if: matrix.arch == 'x86_64'
+        run: |
+          cd "$(dirname "$(dirname "$(which flutter)")")"
+          git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+
+      - name: Workaround for flutter issue 133533
+        run: |
+          cd "$(dirname "$(which flutter)")"
+          sed -i -e 's/_setFramesEnabledState(false);/\/\/_setFramesEnabledState(false);/g' ../packages/flutter/lib/src/scheduler/binding.dart
+
+      - name: Patch RustDesk sources for Flutter 3.44 (arm64)
+        if: matrix.arch == 'aarch64'
+        run: |
+          brew install gnu-sed
+          GNU_SED_DIR="$(brew --prefix gnu-sed)"
+          export PATH="$GNU_SED_DIR/libexec/gnubin:$PATH"
+          bash .github/patches/apply_flutter_3.44_source_patches.sh
+
+      - name: Get Flutter packages (lockfile enforced)
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.MAC_RUST_VERSION }}
+          targets: ${{ matrix.arch }}-apple-darwin
+          components: "rustfmt"
+
+      - name: Restore bridge files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ matrix.arch == 'aarch64' && 'bridge-artifact-flutter-3.44' || 'bridge-artifact' }}
+          path: ./
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+          doNotCache: true
+
+      - name: Restore vcpkg binary cache
+        id: vcpkg-cache
+        if: env.NTA_RELEASE != 'true'
+        uses: ./.github/actions/vcpkg-cache-restore
+        with:
+          name: nta-${{ matrix.arch }}-apple-darwin
+
+      - name: Install vcpkg dependencies
+        env:
+          VCPKG_BINARY_SOURCES: ${{ steps.vcpkg-cache.outputs.binary-sources || 'clear' }}
+        run: |
+          if ! "$VCPKG_ROOT/vcpkg" install --x-install-root="$VCPKG_ROOT/installed"; then
+            find "${VCPKG_ROOT}/" -name "*.log" | while read -r f; do echo "$f:"; cat "$f"; done
+            exit 1
+          fi
+
+      - name: Save vcpkg binary cache
+        if: env.NTA_RELEASE != 'true' && matrix.variant == 'viewer'
+        uses: ./.github/actions/vcpkg-cache-save
+        with:
+          name: nta-${{ matrix.arch }}-apple-darwin
+
+      - name: Build ${{ env.NTA_DISPLAY_NAME }}
+        run: |
+          EXTRA=""
+          if [ "${{ matrix.arch }}" = "aarch64" ]; then
+            MIN_MACOS_VERSION="12.3"
+            sed -i -e "s/MACOSX_DEPLOYMENT_TARGET\=[0-9]*.[0-9]*/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}/" build.py
+            sed -i -e "s/platform :osx, '.*'/platform :osx, '${MIN_MACOS_VERSION}'/" flutter/macos/Podfile
+            sed -i -e "s/osx_minimum_system_version = \"[0-9]*.[0-9]*\"/osx_minimum_system_version = \"${MIN_MACOS_VERSION}\"/" Cargo.toml
+            sed -i -e "s/MACOSX_DEPLOYMENT_TARGET = [0-9]*.[0-9]*;/MACOSX_DEPLOYMENT_TARGET = ${MIN_MACOS_VERSION};/" flutter/macos/Runner.xcodeproj/project.pbxproj
+            export MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}
+            EXTRA="--screencapturekit"
+          fi
+          ./build.py --flutter --hwcodec --unix-file-copy-paste $EXTRA
+          APP="flutter/build/macos/Build/Products/Release/${NTA_APP_NAME}.app"
+          test -d "$APP"
+          echo "NTA_APP_PATH=$APP" >> "$GITHUB_ENV"
+
+      - name: Codesign the app
+        if: env.MACOS_CERT_P12_BASE64 != ''
+        run: |
+          security default-keychain -s nta.keychain
+          security unlock-keychain -p "${{ secrets.MACOS_CERT_PASSWORD }}" nta.keychain
+          IDENTITY=$(security find-identity -v -p codesigning nta.keychain | grep "Developer ID Application" | head -n 1 | awk '{print $2}')
+          test -n "$IDENTITY"
+          echo "NTA_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          bash ./.github/scripts/sign-macos-app.sh "$NTA_APP_PATH" "$IDENTITY" ./flutter/macos/Runner/Release.entitlements
+
+      - name: Create dmg
+        run: |
+          CREATE_DMG="$(readlink -f "$(command -v create-dmg)")"
+          sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
+          mkdir -p out
+          DMG="out/${NTA_ARTIFACT}-${VERSION}-${{ matrix.arch }}.dmg"
+          create-dmg --volname "$NTA_DISPLAY_NAME" --icon "${NTA_APP_NAME}.app" 200 190 --hide-extension "${NTA_APP_NAME}.app" \
+            --window-size 800 400 --app-drop-link 600 185 "$DMG" "$NTA_APP_PATH"
+          echo "NTA_DMG=$DMG" >> "$GITHUB_ENV"
+
+      - name: Sign and notarize the dmg
+        if: env.MACOS_CERT_P12_BASE64 != '' && env.APPLE_ID != ''
+        run: |
+          codesign --force --timestamp -s "$NTA_SIGN_IDENTITY" "$NTA_DMG" -vvv
+          xcrun notarytool submit "$NTA_DMG" --apple-id "${{ secrets.APPLE_ID }}" \
+            --team-id "${{ secrets.APPLE_TEAM_ID }}" --password "${{ secrets.APPLE_APP_PASSWORD }}" --wait
+          xcrun stapler staple "$NTA_DMG"
+          spctl -a -t open --context context:primary-signature -v "$NTA_DMG"
+
+      - name: Checksums
+        run: cd out && shasum -a 256 ./* | tee SHA256SUMS.txt
+
+      - name: Upload ${{ env.NTA_DISPLAY_NAME }} for macOS
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ env.NTA_ARTIFACT }}-macos-${{ matrix.arch }}${{ (env.MACOS_CERT_P12_BASE64 == '' || env.APPLE_ID == '') && '-unsigned' || '' }}
+          path: out
+          if-no-files-found: error
+
+  verify-settings:
+    # Fast check of the three variants' embedded settings against the real RustDesk code.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: stable
+      - name: Test variant settings
+        working-directory: nta/verify
+        run: cargo test
+      - name: Apply each variant's branding
+        run: |
+          for v in host quick-support viewer; do
+            git checkout -- .
+            python3 nta/apply_variant.py "$v"
+          done
