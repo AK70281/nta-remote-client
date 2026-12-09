@@ -1,0 +1,32 @@
+{
+  "app-name": "NTA-Quick-Support",
+  "nta-variant": "quick-support",
+  "nta-display-name": "NTA Quick Support",
+  "conn-type": "incoming",
+  "disable-installation": "Y",
+  "disable-settings": "Y",
+  "disable-account": "Y",
+  "disable-ab": "Y",
+  "override-settings": {
+    "custom-rendezvous-server": "remote.ntechassoc.com",
+    "relay-server": "remote.ntechassoc.com",
+    "api-server": "https://remote.ntechassoc.com",
+    "key": "ZzGhkPFgZIAZuixhsYzS8fkp1UZGujEDg3WxsJvQPNY=",
+    "verification-method": "use-temporary-password",
+    "allow-auto-update": "N",
+    "enable-check-update": "N",
+    "allow-websocket": "N",
+    "hide-server-settings": "Y",
+    "hide-proxy-settings": "Y",
+    "hide-websocket-settings": "Y",
+    "hide-security-settings": "Y",
+    "hide-network-settings": "Y",
+    "hide-stop-service": "Y",
+    "hide-help-cards": "Y",
+    "hide-powered-by-me": "Y",
+    "disable-change-permanent-password": "Y",
+    "disable-change-id": "Y",
+    "disable-unlock-pin": "Y",
+    "allow-deep-link-server-settings": "N"
+  }
+}

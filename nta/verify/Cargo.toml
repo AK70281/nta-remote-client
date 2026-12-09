@@ -1,0 +1,24 @@
+# Checks the NTA variant settings against the real RustDesk code (see README in ../).
+# Not part of the RustDesk workspace: it builds only hbb_common and base, so it runs
+# without the media libraries the full app needs.
+[package]
+name = "nta-verify"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+hbb_common = { path = "../../libs/hbb_common" }
+base = { path = "../../libs/base" }
+serde_json = "1.0"
+log = "0.4"
+
+# Same patches as the root Cargo.toml.
+[patch.crates-io]
+libxdo-sys = { path = "../../libs/libxdo-sys-stub" }
+tungstenite = { git = "https://github.com/rustdesk-org/tungstenite-rs", rev = "efce47e5364f00a63302cf07ab1fb13ded478914" }
+webrtc = { git = "https://github.com/rustdesk-org/webrtc", rev = "49c89bd8d30e6e62e4c1a96cee38fdc11f79ef63" }
+webrtc-util = { git = "https://github.com/rustdesk-org/webrtc", rev = "49c89bd8d30e6e62e4c1a96cee38fdc11f79ef63" }
+webrtc-sctp = { git = "https://github.com/rustdesk-org/webrtc", rev = "49c89bd8d30e6e62e4c1a96cee38fdc11f79ef63" }

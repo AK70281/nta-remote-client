@@ -1,0 +1,80 @@
+//! NTA Remote build variants (NTA modification, see NTA-MODIFICATIONS.md).
+//!
+//! One code base builds three apps. The variant is chosen at compile time with the
+//! `NTA_VARIANT` environment variable (`host`, `quick-support` or `viewer`; checked by
+//! build.rs). Each variant embeds its settings from `nta/variants/<variant>.json`, in the
+//! same format as RustDesk's custom-client config, and applies them through the same code
+//! path (`common::apply_custom_client`). The only difference from a stock custom client is
+//! that the settings are compiled into the binary instead of being read from a signed
+//! `custom.txt` next to it, so they cannot be removed or replaced on the machine.
+//!
+//! Without `NTA_VARIANT` the build is plain RustDesk and nothing here has any effect.
+
+use hbb_common::config;
+use serde_json::Value;
+use std::collections::HashMap;
+
+/// The variant this binary was built as, if any.
+pub const VARIANT: Option<&str> = option_env!("NTA_VARIANT");
+
+pub const HOST_JSON: &str = include_str!("../nta/variants/host.json");
+pub const QUICK_SUPPORT_JSON: &str = include_str!("../nta/variants/quick-support.json");
+pub const VIEWER_JSON: &str = include_str!("../nta/variants/viewer.json");
+
+/// Top-level key of the embedded config with the name shown to people
+/// ("NTA Remote Host"). `app-name` itself has no spaces: it also names the Windows
+/// service, the install folder, the executable, the IPC channels and the URI scheme.
+pub const KEY_DISPLAY_NAME: &str = "nta-display-name";
+pub const KEY_VARIANT: &str = "nta-variant";
+
+/// Embedded settings for a variant name, `None` for an unknown name.
+pub fn config_for(variant: &str) -> Option<&'static str> {
+    match variant {
+        "host" => Some(HOST_JSON),
+        "quick-support" => Some(QUICK_SUPPORT_JSON),
+        "viewer" => Some(VIEWER_JSON),
+        _ => None,
+    }
+}
+
+/// True when this binary is one of the NTA apps.
+#[inline]
+pub fn is_nta_build() -> bool {
+    VARIANT.is_some()
+}
+
+/// Parse an embedded config and apply it like a custom client config.
+pub fn apply_json(json: &str) -> bool {
+    match serde_json::from_str::<HashMap<String, Value>>(json) {
+        Ok(data) => {
+            crate::common::apply_custom_client(data);
+            true
+        }
+        Err(err) => {
+            log::error!("Invalid embedded NTA settings: {err}");
+            false
+        }
+    }
+}
+
+/// Apply this build's embedded settings. Returns false for a plain RustDesk build, so the
+/// caller goes on to the stock custom-client handling.
+pub fn apply_embedded() -> bool {
+    match VARIANT.and_then(config_for) {
+        Some(json) => apply_json(json),
+        None => false,
+    }
+}
+
+/// The name to show people, e.g. "NTA Remote Host". `None` for a plain RustDesk build.
+pub fn display_name() -> Option<String> {
+    if !is_nta_build() {
+        return None;
+    }
+    config::HARD_SETTINGS
+        .read()
+        .unwrap()
+        .get(KEY_DISPLAY_NAME)
+        .filter(|s| !s.is_empty())
+        .cloned()
+}

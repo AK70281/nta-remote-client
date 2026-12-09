@@ -1,0 +1,29 @@
+{
+  "app-name": "NTA-Remote-Host",
+  "nta-variant": "host",
+  "nta-display-name": "NTA Remote Host",
+  "conn-type": "incoming",
+  "disable-account": "Y",
+  "disable-ab": "Y",
+  "override-settings": {
+    "custom-rendezvous-server": "remote.ntechassoc.com",
+    "relay-server": "remote.ntechassoc.com",
+    "api-server": "https://remote.ntechassoc.com",
+    "key": "ZzGhkPFgZIAZuixhsYzS8fkp1UZGujEDg3WxsJvQPNY=",
+    "verification-method": "use-permanent-password",
+    "approve-mode": "password",
+    "allow-auto-update": "N",
+    "enable-check-update": "N",
+    "hide-server-settings": "Y",
+    "hide-websocket-settings": "Y",
+    "hide-security-settings": "Y",
+    "hide-stop-service": "Y",
+    "hide-powered-by-me": "Y",
+    "disable-change-id": "Y",
+    "disable-unlock-pin": "Y",
+    "allow-deep-link-server-settings": "N"
+  },
+  "default-settings": {
+    "allow-websocket": "N"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "app-name": "NTA-Remote-Viewer",
+  "nta-variant": "viewer",
+  "nta-display-name": "NTA Remote Viewer",
+  "conn-type": "outgoing",
+  "override-settings": {
+    "custom-rendezvous-server": "remote.ntechassoc.com",
+    "relay-server": "remote.ntechassoc.com",
+    "api-server": "https://remote.ntechassoc.com",
+    "key": "ZzGhkPFgZIAZuixhsYzS8fkp1UZGujEDg3WxsJvQPNY=",
+    "allow-auto-update": "N",
+    "enable-check-update": "N",
+    "hide-server-settings": "Y",
+    "hide-powered-by-me": "Y",
+    "allow-deep-link-server-settings": "N"
+  },
+  "default-settings": {
+    "view-style": "adaptive",
+    "disable-audio": "Y",
+    "allow-websocket": "N"
+  }
+}

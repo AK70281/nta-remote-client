@@ -90,7 +90,19 @@ fn install_android_deps() {
     println!("cargo:rustc-link-lib=OpenSLES");
 }
 
+// NTA: the variant is picked by NTA_VARIANT; refuse an unknown one instead of silently building stock RustDesk.
+fn check_nta_variant() {
+    println!("cargo:rerun-if-env-changed=NTA_VARIANT");
+    println!("cargo:rerun-if-changed=nta/variants");
+    if let Ok(v) = std::env::var("NTA_VARIANT") {
+        if !["host", "quick-support", "viewer"].contains(&v.as_str()) {
+            panic!("NTA_VARIANT must be host, quick-support or viewer, not {v:?}");
+        }
+    }
+}
+
 fn main() {
+    check_nta_variant();
     hbb_common::gen_version();
     install_android_deps();
     #[cfg(all(windows, feature = "inline"))]
