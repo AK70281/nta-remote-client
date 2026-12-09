@@ -138,6 +138,7 @@ class _PeerCardState extends State<_PeerCard>
     final name = hideUsernameOnCard == true
         ? peer.hostname
         : '${peer.username}${peer.username.isNotEmpty && peer.hostname.isNotEmpty ? '@' : ''}${peer.hostname}';
+    final secondLine = ntaPeerSubtitle(peer, name);
     final greyStyle = TextStyle(
         fontSize: 11,
         color: Theme.of(context).textTheme.titleLarge?.color?.withOpacity(0.6));
@@ -189,7 +190,7 @@ class _PeerCardState extends State<_PeerCard>
                         getOnline(isPortrait ? 4 : 8, peer.online),
                         Expanded(
                             child: Text(
-                          peer.alias.isEmpty ? formatID(peer.id) : peer.alias,
+                          ntaPeerTitle(peer),
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleSmall,
                         )),
@@ -198,12 +199,12 @@ class _PeerCardState extends State<_PeerCard>
                         children: [
                           Flexible(
                             child: Tooltip(
-                              message: name,
+                              message: secondLine,
                               waitDuration: const Duration(seconds: 1),
                               child: Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
-                                  name,
+                                  secondLine,
                                   style: isPortrait ? null : greyStyle,
                                   textAlign: TextAlign.start,
                                   overflow: TextOverflow.ellipsis,
@@ -288,6 +289,7 @@ class _PeerCardState extends State<_PeerCard>
     final name = hideUsernameOnCard == true
         ? peer.hostname
         : '${peer.username}${peer.username.isNotEmpty && peer.hostname.isNotEmpty ? '@' : ''}${peer.hostname}';
+    final secondLine = ntaPeerSubtitle(peer, name);
     final child = Card(
       color: Colors.transparent,
       elevation: 0,
@@ -322,10 +324,10 @@ class _PeerCardState extends State<_PeerCard>
                                 children: [
                                   Expanded(
                                     child: Tooltip(
-                                      message: name,
+                                      message: secondLine,
                                       waitDuration: const Duration(seconds: 1),
                                       child: Text(
-                                        name,
+                                        secondLine,
                                         style: const TextStyle(
                                             color: Colors.white70,
                                             fontSize: 12),
@@ -371,7 +373,7 @@ class _PeerCardState extends State<_PeerCard>
                         getOnline(8, peer.online),
                         Expanded(
                             child: Text(
-                          peer.alias.isEmpty ? formatID(peer.id) : peer.alias,
+                          ntaPeerTitle(peer),
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleSmall,
                         )),
@@ -1614,4 +1616,18 @@ void connectInPeerTab(BuildContext context, Peer peer, PeerTabIndex tab,
       isViewCamera: isViewCamera,
       isTcpTunneling: isTcpTunneling,
       isRDP: isRDP);
+}
+
+// NTA: the friendly name (alias, else hostname) is the title and the ID comes second.
+String ntaPeerTitle(Peer peer) {
+  if (peer.alias.isNotEmpty) return peer.alias;
+  if (peer.hostname.isNotEmpty) return peer.hostname;
+  return formatID(peer.id);
+}
+
+String ntaPeerSubtitle(Peer peer, String userAtHost) {
+  final id = formatID(peer.id);
+  if (peer.alias.isEmpty && peer.hostname.isEmpty) return userAtHost;
+  if (peer.alias.isNotEmpty && userAtHost.isNotEmpty) return '$id · $userAtHost';
+  return id;
 }
