@@ -317,8 +317,11 @@ jobs:
           keychain-password: ${{ secrets.MACOS_CERT_PASSWORD }}
 
       - name: Install build runtime
+        # Homebrew's llvm is not used by this build (bindgen uses Xcode's libclang), and on the Intel
+        # macOS 26 runners it has no bottle, so installing it meant compiling LLVM for hours.
+        timeout-minutes: 20
         run: |
-          brew install llvm create-dmg
+          brew install create-dmg
           command -v pkg-config >/dev/null || brew install pkg-config
 
       - name: Install NASM
