@@ -67,6 +67,18 @@ pub fn apply_embedded() -> bool {
 }
 
 /// The name to show people, e.g. "NTA Remote Host". `None` for a plain RustDesk build.
+/// Texts where swapping "RustDesk" for this app's own name would misdirect the user: the
+/// password asked for here belongs to the remote computer, not to this app.
+pub fn override_text(name: &str) -> Option<&'static str> {
+    if !is_nta_build() {
+        return None;
+    }
+    match name {
+        "verify_rustdesk_password_tip" => Some("Enter this computer's password"),
+        _ => None,
+    }
+}
+
 pub fn display_name() -> Option<String> {
     if !is_nta_build() {
         return None;

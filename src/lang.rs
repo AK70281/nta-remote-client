@@ -266,6 +266,9 @@ pub fn translate_locale(name: String, locale: &str) -> String {
         _ => en::T.deref(),
     };
     let (name, placeholder_value) = extract_placeholder(&name);
+    if let Some(text) = crate::nta::override_text(&name) {
+        return text.to_owned();
+    }
     let replace = |s: &&str| {
         let mut s = s.to_string();
         if let Some(value) = placeholder_value.as_ref() {
