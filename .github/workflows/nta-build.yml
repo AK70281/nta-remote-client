@@ -478,3 +478,38 @@ jobs:
             git checkout -- .
             python3 nta/apply_variant.py "$v"
           done
+
+  publish:
+    # Puts every app that built in this run on one GitHub release, which the NTA Remote manager
+    # downloads (pinned by SHA-256) for its download pages. Branch pushes publish a pre-release
+    # "nta-b<run number>"; nta-v* tags publish under the tag. Re-running a failed job adds its app.
+    name: publish release
+    needs: [windows, macos]
+    if: ${{ always() && !cancelled() && (needs.windows.result == 'success' || needs.macos.result == 'success') && (github.ref == 'refs/heads/nta' || startsWith(github.ref, 'refs/tags/nta-v')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('nta-b{0}', github.run_number) }}
+      SIGNED: ${{ secrets.AZURE_CLIENT_ID != '' }}
+    steps:
+      - name: Collect the apps
+        run: |
+          mkdir -p art rel
+          gh run download "${{ github.run_id }}" -D art -p 'NTA*'
+          find art -path '*-folder' -prune -o -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' \) -print -exec cp {} rel/ \;
+          test -n "$(ls rel)"
+          cd rel && sha256sum -- * | tee SHA256SUMS.txt
+
+      - name: Publish the release
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" rel/* --clobber
+          else
+            flags=(--target "${{ github.sha }}" --title "NTA Remote apps ${TAG}")
+            [[ $SIGNED == true ]] || flags+=(--prerelease)
+            gh release create "$TAG" rel/* "${flags[@]}" --notes "NTA Remote Host, NTA Quick Support and NTA Remote Viewer, built from ${{ github.sha }} (RustDesk ${VERSION_NOTE:-1.5.5} with NTA changes; source: this repository, AGPL-3.0). $([[ $SIGNED == true ]] || echo 'Unsigned test build.')"
+          fi
