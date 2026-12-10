@@ -10,7 +10,7 @@
 //!
 //! Without `NTA_VARIANT` the build is plain RustDesk and nothing here has any effect.
 
-use hbb_common::config;
+use hbb_common::{config, log};
 use serde_json::Value;
 use std::collections::HashMap;
 
