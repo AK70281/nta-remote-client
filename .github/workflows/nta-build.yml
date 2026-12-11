@@ -46,6 +46,7 @@ env:
   FLUTTER_MACOS_ARM_VERSION: "3.44.9"
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
   VERSION: "1.5.5"
+  NTA_BUILD: ${{ github.run_number }} # shown in the Viewer and reported by hosts to the manager
   # Release builds (tags) neither restore nor save caches, as upstream does for published builds.
   NTA_RELEASE: ${{ startsWith(github.ref, 'refs/tags/') }}
 

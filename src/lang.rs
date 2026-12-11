@@ -267,7 +267,7 @@ pub fn translate_locale(name: String, locale: &str) -> String {
     };
     let (name, placeholder_value) = extract_placeholder(&name);
     if let Some(text) = crate::nta::override_text(&name) {
-        return text.to_owned();
+        return text;
     }
     let replace = |s: &&str| {
         let mut s = s.to_string();

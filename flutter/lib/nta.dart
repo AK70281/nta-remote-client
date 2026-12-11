@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:flutter_hbb/utils/http_service.dart' as http;
 
 /// The app's name for people ("NTA Remote Host"); empty on a stock RustDesk build.
 String ntaDisplayName() => bind.mainGetHardOption(key: 'nta-display-name');
@@ -55,4 +56,26 @@ Widget buildNtaComputerName(BuildContext context) {
       ],
     ),
   );
+}
+
+
+/// The stored unattended password for [id] from the NTA Remote manager, so a host opened from
+/// Recent, the device list or the ID box connects like one opened from its address book.
+/// Empty when not signed in, not allowed, or not an NTA build.
+Future<String> ntaLookupPassword(String id) async {
+  if (ntaDisplayName().isEmpty) return '';
+  if (bind.mainGetLocalOption(key: 'access_token').isEmpty) return '';
+  try {
+    final api = await bind.mainGetApiServer();
+    final uri = Uri.parse('$api/api/nta/peer-password')
+        .replace(queryParameters: {'id': id});
+    final resp = await http
+        .get(uri, headers: getHttpHeaders())
+        .timeout(const Duration(seconds: 6));
+    if (resp.statusCode != 200) return '';
+    final body = jsonDecode(resp.body);
+    return body is Map ? (body['password'] ?? '').toString() : '';
+  } catch (_) {
+    return '';
+  }
 }

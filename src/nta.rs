@@ -66,19 +66,37 @@ pub fn apply_embedded() -> bool {
     }
 }
 
-/// The name to show people, e.g. "NTA Remote Host". `None` for a plain RustDesk build.
-/// Texts where swapping "RustDesk" for this app's own name would misdirect the user: the
-/// password asked for here belongs to the remote computer, not to this app.
-pub fn override_text(name: &str) -> Option<&'static str> {
+/// The NTA build number (the GitHub Actions run that built this app), or "dev".
+pub fn build_number() -> &'static str {
+    option_env!("NTA_BUILD").unwrap_or("dev")
+}
+
+/// Adds the NTA app's variant and build number to the system info hosts send the manager.
+pub fn add_sysinfo(v: &mut Value) {
+    if let Some(variant) = VARIANT {
+        v["nta_variant"] = Value::from(variant);
+        v["nta_build"] = Value::from(build_number());
+    }
+}
+
+/// Texts where swapping "RustDesk" for this app's own name would misdirect or say too little.
+pub fn override_text(name: &str) -> Option<String> {
     if !is_nta_build() {
         return None;
     }
     match name {
-        "verify_rustdesk_password_tip" => Some("Enter this computer's password"),
+        // The password asked for here belongs to the remote computer, not to this app.
+        "verify_rustdesk_password_tip" => Some("Enter this computer's password".to_owned()),
+        "outgoing_only_desk_tip" => Some(format!(
+            "{} · build {}\nConnect to the computers you manage in NTA Remote.",
+            display_name().unwrap_or_else(crate::get_app_name),
+            build_number()
+        )),
         _ => None,
     }
 }
 
+/// The name to show people, e.g. "NTA Remote Host". `None` for a plain RustDesk build.
 pub fn display_name() -> Option<String> {
     if !is_nta_build() {
         return None;
