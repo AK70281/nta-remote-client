@@ -433,6 +433,15 @@ jobs:
           echo "NTA_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
           bash ./.github/scripts/sign-macos-app.sh "$NTA_APP_PATH" "$IDENTITY" ./flutter/macos/Runner/Release.entitlements
 
+      # Without a Developer ID, sign ad hoc so the bundle's signature is at least consistent: an
+      # unsigned or half-signed Apple silicon app is reported by Gatekeeper as "damaged", while an
+      # ad-hoc signed one gets the normal "unidentified developer" / Open Anyway path.
+      - name: Ad-hoc sign the app (no Developer ID)
+        if: env.MACOS_CERT_P12_BASE64 == ''
+        run: |
+          codesign --force --deep --sign - "$NTA_APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$NTA_APP_PATH"
+
       - name: Create dmg
         run: |
           CREATE_DMG="$(readlink -f "$(command -v create-dmg)")"
