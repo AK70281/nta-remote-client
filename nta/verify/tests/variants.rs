@@ -155,6 +155,8 @@ fn nta_variants() {
     assert!(Config::is_disable_change_permanent_password());
     assert_eq!(builtin("hide-network-settings"), "Y");
 
+    assert_eq!(Config::get_option("enable-lan-discovery"), "N", "not discoverable on the LAN");
+
     // Viewer
     apply("viewer");
     common_checks("viewer", "NTA-Remote-Viewer", "NTA Remote Viewer");
@@ -170,6 +172,11 @@ fn nta_variants() {
         "fit whole remote desktop"
     );
     assert_eq!(defaults.get("disable_audio"), "Y", "audio muted by default");
+    assert_eq!(
+        LocalConfig::get_flutter_option("peer-tab-visible"),
+        "[true,true,false,true,true]",
+        "LAN discovery tab hidden by default"
+    );
     // The technician can still change both.
     assert!(!config::OVERWRITE_DISPLAY_SETTINGS
         .read()

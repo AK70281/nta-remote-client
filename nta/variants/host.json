@@ -21,7 +21,8 @@
     "hide-powered-by-me": "Y",
     "disable-change-id": "Y",
     "disable-unlock-pin": "Y",
-    "allow-deep-link-server-settings": "N"
+    "allow-deep-link-server-settings": "N",
+    "enable-lan-discovery": "N"
   },
   "default-settings": {
     "allow-websocket": "N"

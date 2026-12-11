@@ -89,7 +89,7 @@ pub fn override_text(name: &str) -> Option<String> {
         "verify_rustdesk_password_tip" => Some("Enter this computer's password".to_owned()),
         "outgoing_only_desk_tip" => Some(format!(
             "{} · build {}\nConnect to the computers you manage in NTA Remote.",
-            display_name().unwrap_or_else(crate::get_app_name),
+            display_name().unwrap_or_else(|| config::APP_NAME.read().unwrap().clone()),
             build_number()
         )),
         _ => None,

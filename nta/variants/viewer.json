@@ -17,6 +17,8 @@
   "default-settings": {
     "view-style": "adaptive",
     "disable-audio": "Y",
-    "allow-websocket": "N"
+    "allow-websocket": "N",
+    "peer-tab-visible": "[true,true,false,true,true]",
+    "peer-tab-index": "4"
   }
 }
