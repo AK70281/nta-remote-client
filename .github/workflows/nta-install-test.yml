@@ -1,0 +1,13 @@
+name: NTA install test
+on:
+  push:
+    branches: [nta-install-test]
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install NTA Remote Host twice (fresh, then over itself)
+        shell: powershell
+        run: ./install-test.ps1
