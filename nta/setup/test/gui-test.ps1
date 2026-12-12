@@ -25,6 +25,11 @@ function Wait-For([scriptblock]$Test, [int]$Seconds, [string]$What) {
     if ($r) { return $r }
     Start-Sleep -Milliseconds 300
   }
+  if ($script:win) {
+    Write-Host "UIA tree of the setup window:"
+    $all = $script:win.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($x in $all) { Write-Host ("  {0} id='{1}' name='{2}' offscreen={3}" -f $x.Current.ControlType.ProgrammaticName, $x.Current.AutomationId, $x.Current.Name, $x.Current.IsOffscreen) }
+  }
   throw "TEST FAILED: timed out waiting for $What"
 }
 
