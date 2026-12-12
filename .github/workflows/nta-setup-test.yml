@@ -1,0 +1,62 @@
+# End-to-end test of NTA Remote Host Setup (nta/setup) on throwaway Windows runners: builds the app,
+# installs the real NTA Remote Host from a published release and enrols it against a local mock of
+# the NTA Remote manager (nta/setup/test/mock_manager.py). The hosts file points
+# remote.ntechassoc.com at 127.0.0.1, so the host never registers with the real server.
+#   silent: --silent --token (wrong link refused; install + enrol; run again on the same PC)
+#   gui:    the window driven with UI Automation (sign-in with 2FA, group search, name, install)
+# No ID, password or token is printed (logs of this public repository are public).
+name: NTA setup app test
+
+on:
+  workflow_dispatch:
+    inputs:
+      host-url:
+        description: "NTA Remote Host exe to install (a release asset URL)"
+        type: string
+        default: ""
+  push:
+    branches:
+      - nta
+    paths:
+      - "nta/setup/**"
+      - ".github/workflows/nta-setup-test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nta-setup-test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HOST_URL: ${{ inputs.host-url || 'https://github.com/AK70281/nta-remote-client/releases/download/nta-b9/NTARemoteHost-1.5.5-x64.exe' }}
+
+jobs:
+  e2e:
+    name: setup app ${{ matrix.mode }}
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [silent, gui]
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Build NTA Remote Host Setup
+        run: ./nta/setup/build.ps1 -Build "${{ github.run_number }}" -Out out/NTARemoteHostSetup-x64.exe
+
+      - name: Test (${{ matrix.mode }})
+        run: ./nta/setup/test/run-test.ps1 -Mode ${{ matrix.mode }} -Exe out/NTARemoteHostSetup-x64.exe -HostUrl "$env:HOST_URL"
+
+      - name: Upload screenshots
+        if: always() && matrix.mode == 'gui'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: setup-app-screenshots
+          path: ${{ runner.temp }}/nta-setup-test/shots
+          if-no-files-found: ignore
+          retention-days: 7

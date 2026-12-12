@@ -1,4 +1,4 @@
-# NTA Remote apps: NTA Remote Host, NTA Quick Support and NTA Remote Viewer.
+# NTA Remote apps: NTA Remote Host, NTA Quick Support, NTA Remote Viewer and NTA Remote Host Setup.
 # Trimmed from flutter-build.yml (Windows x64 and macOS jobs). See NTA-MODIFICATIONS.md.
 #
 # Runs on pushes to the `nta` branch, on `nta-v*` tags and by hand. Upstream's own workflows only
@@ -493,13 +493,57 @@ jobs:
             python3 nta/apply_variant.py "$v"
           done
 
+  setup:
+    # NTA Remote Host Setup (nta/setup): the small installer app that signs a technician in, asks for
+    # the group and the computer's name and installs and enrols NTA Remote Host. .NET Framework 4.8,
+    # built with the compiler already on the runner. Tested by nta-setup-test.yml.
+    name: windows x64 host setup app
+    runs-on: windows-2022
+    env:
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Build NTA Remote Host Setup
+        run: ./nta/setup/build.ps1 -Build "$env:NTA_BUILD" -Out out/NTARemoteHostSetup-x64.exe
+
+      - name: Sign NTA Remote Host Setup (Azure Artifact Signing)
+        if: env.AZURE_CLIENT_ID != ''
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT || 'https://eus.codesigning.azure.net/' }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\out
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Checksums
+        shell: bash
+        run: cd out && sha256sum ./* | tee SHA256SUMS.txt
+
+      - name: Upload NTA Remote Host Setup
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: NTARemoteHostSetup-windows-x64${{ env.AZURE_CLIENT_ID == '' && '-unsigned' || '' }}
+          path: out
+          if-no-files-found: error
+
   publish:
     # Puts every app that built in this run on one GitHub release, which the NTA Remote manager
     # downloads (pinned by SHA-256) for its download pages. Branch pushes publish a pre-release
     # "nta-b<run number>"; nta-v* tags publish under the tag. Re-running a failed job adds its app.
     name: publish release
-    needs: [windows, macos]
-    if: ${{ always() && !cancelled() && (needs.windows.result == 'success' || needs.macos.result == 'success') && (github.ref == 'refs/heads/nta' || startsWith(github.ref, 'refs/tags/nta-v')) }}
+    needs: [windows, macos, setup]
+    if: ${{ always() && !cancelled() && (needs.windows.result == 'success' || needs.macos.result == 'success' || needs.setup.result == 'success') && (github.ref == 'refs/heads/nta' || startsWith(github.ref, 'refs/tags/nta-v')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -525,5 +569,5 @@ jobs:
           else
             flags=(--target "${{ github.sha }}" --title "NTA Remote apps ${TAG}")
             [[ $SIGNED == true ]] || flags+=(--prerelease)
-            gh release create "$TAG" rel/* "${flags[@]}" --notes "NTA Remote Host, NTA Quick Support and NTA Remote Viewer, built from ${{ github.sha }} (RustDesk ${VERSION_NOTE:-1.5.5} with NTA changes; source: this repository, AGPL-3.0). $([[ $SIGNED == true ]] || echo 'Unsigned test build.')"
+            gh release create "$TAG" rel/* "${flags[@]}" --notes "NTA Remote Host, NTA Quick Support, NTA Remote Viewer and NTA Remote Host Setup, built from ${{ github.sha }} (RustDesk ${VERSION_NOTE:-1.5.5} with NTA changes; source: this repository, AGPL-3.0). $([[ $SIGNED == true ]] || echo 'Unsigned test build.')"
           fi
