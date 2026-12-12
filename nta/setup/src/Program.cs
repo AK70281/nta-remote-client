@@ -13,6 +13,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("National Technology Associates")]
 [assembly: AssemblyCopyright("National Technology Associates")]
 
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
+
 namespace NtaRemoteHostSetup
 {
     /// <summary>
@@ -49,6 +51,12 @@ namespace NtaRemoteHostSetup
         [STAThread]
         static int Main(string[] args)
         {
+            // Modern WinForms accessibility (screen readers, UI Automation ids = control names). Must run before any
+            // WinForms type is touched; a single-file exe has no App.config to carry these switches.
+            AppContext.SetSwitch("Switch.UseLegacyAccessibilityFeatures", false);
+            AppContext.SetSwitch("Switch.UseLegacyAccessibilityFeatures.2", false);
+            AppContext.SetSwitch("Switch.UseLegacyAccessibilityFeatures.3", false);
+            AppContext.SetSwitch("Switch.System.Windows.Forms.UseLegacyToolTipDisplay", false);
             Api.EnableModernTls();
             string server = DefaultServer, token = null, name = null, error = null;
             bool silent = false, help = false;
