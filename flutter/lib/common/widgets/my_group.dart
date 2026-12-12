@@ -271,6 +271,11 @@ class _MyGroupState extends State<MyGroup> {
 
   Widget _buildDeviceGroupItem(DeviceGroupPayload deviceGroup) {
     final name = deviceGroup.name;
+    // NTA: NTA Remote sends nested groups as paths ("STN / GVR"), sorted so parents come first.
+    // Show them as a tree: indented by depth, with only the group's own name.
+    final parts = name.split(' / ');
+    final depth = parts.length - 1;
+    final label = parts.last;
     return InkWell(onTap: () {
       isSelectedDeviceGroup.value = true;
       if (selectedAccessibleItemName.value != name) {
@@ -293,13 +298,17 @@ class _MyGroupState extends State<MyGroup> {
           child: Container(
             child: Row(
               children: [
+                SizedBox(width: 14.0 * depth),
                 Container(
                   width: 20,
                   height: 20,
                   child: Icon(IconFont.deviceGroupOutline,
                       color: MyTheme.accent, size: 19),
                 ).marginOnly(right: 4),
-                Expanded(child: Text(name)),
+                Expanded(
+                    child: Tooltip(
+                        message: name,
+                        child: Text(label, overflow: TextOverflow.ellipsis))),
               ],
             ).paddingSymmetric(vertical: 4),
           ),

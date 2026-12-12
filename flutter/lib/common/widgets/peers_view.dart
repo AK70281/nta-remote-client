@@ -584,7 +584,10 @@ class MyGroupPeerView extends BasePeersView {
     }
     if (model.selectedAccessibleItemName.isNotEmpty) {
       if (model.isSelectedDeviceGroup.value) {
-        if (model.selectedAccessibleItemName.value != peer.device_group_name) {
+        // NTA: group names are paths ("STN / GVR"); a parent group also shows its subgroups' computers.
+        final g = model.selectedAccessibleItemName.value;
+        if (g != peer.device_group_name &&
+            !peer.device_group_name.startsWith('$g / ')) {
           return false;
         }
       } else {
