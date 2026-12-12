@@ -48,6 +48,9 @@ $req.CertificateExtensions.Add($san.Build())
 $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddDays(2))
 Set-Content -Path (Join-Path $work 'cert.pem') -Value $cert.ExportCertificatePem() -Encoding ascii
 Set-Content -Path (Join-Path $work 'key.pem') -Value $rsa.ExportPkcs8PrivateKeyPem() -Encoding ascii
+# Trust it on this throwaway runner only: the host's Windows TLS stack refuses an unknown root (no fallback).
+$store = [System.Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+$store.Open('ReadWrite'); $store.Add([System.Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.Export('Cert'))); $store.Close()
 
 $hostsFile = Join-Path $env:WINDIR 'System32\drivers\etc\hosts'
 Add-Content -Path $hostsFile -Value "`r`n127.0.0.1 remote.ntechassoc.com"

@@ -36,7 +36,7 @@ if ($win.Current.Name -ne 'NTA Remote Host Setup') { throw "TEST FAILED: unexpec
 
 function El([string]$Id) {
   $e = $script:win.FindFirst($Scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $Id)))
-  if ($e -and -not $e.Current.IsOffscreen) { return $e }
+  if ($e) { return $e }  # hidden WinForms pages are not in the UIA tree; IsOffscreen is unreliable on a headless runner
 }
 
 function Set-Text([string]$Id, [string]$Text) {
