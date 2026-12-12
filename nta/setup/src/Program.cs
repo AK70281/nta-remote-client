@@ -26,7 +26,7 @@ namespace NtaRemoteHostSetup
     ///   --server URL                                       another NTA Remote server (testing)
     ///
     /// Silent exit codes: 0 done, 1 bad arguments, 2 not run as administrator,
-    /// 10 + step number when a step fails (10 link ... 18 storing the password), 99 unexpected error.
+    /// 10 + step number when a step fails (10 link ... 17 waiting for the unattended password), 99 unexpected error.
     /// Log: %ProgramData%\NTA Remote\setup.log (never contains the password or tokens).
     /// </summary>
     public static class Program

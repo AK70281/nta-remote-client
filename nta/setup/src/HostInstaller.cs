@@ -36,7 +36,7 @@ namespace NtaRemoteHostSetup
     /// <summary>
     /// Installs NTA Remote Host and enrols the computer: the same steps as the manager's PowerShell
     /// enrolment script (manager/deploy_api.py WINDOWS_SCRIPT), done natively. Steps can be resumed
-    /// from the one that failed, keeping the password and ID already set.
+    /// from the one that failed, keeping the ID already read.
     /// </summary>
     public class HostInstaller
     {
@@ -52,14 +52,13 @@ namespace NtaRemoteHostSetup
             "Download NTA Remote Host",
             "Install NTA Remote Host",
             "Start the NTA Remote Host service",
-            "Set the unattended password",
             "Read the computer's ID",
             "Add the computer to NTA Remote",
-            "Store the password in NTA Remote",
+            "Wait for the unattended password",
         };
 
         public const int StepLink = 0, StepRemoveOfficial = 1, StepDownload = 2, StepInstall = 3, StepService = 4,
-            StepPassword = 5, StepId = 6, StepAssign = 7, StepFinish = 8;
+            StepId = 5, StepAssign = 6, StepFinish = 7;
 
         public event Action<int, StepState, string> StepChanged;
         public Action<string> Log = delegate { };
@@ -71,7 +70,6 @@ namespace NtaRemoteHostSetup
         public EnrolLink Link { get; private set; }
         public string Id { get; private set; }
         public string FinalName { get; private set; }
-        string password;
 
         public static string InstalledExe
         {
@@ -120,8 +118,6 @@ namespace NtaRemoteHostSetup
                 Report(i, result, detail);
             }
             // The server has it now: drop this app's reference (a .NET string cannot be wiped in place).
-            Program.ForgetSecret(password);
-            password = null;
         }
 
         void Report(int step, StepState state, string detail)
@@ -175,16 +171,6 @@ namespace NtaRemoteHostSetup
                     detail = "running";
                     return StepState.Done;
 
-                case StepPassword:
-                {
-                    password = RandomPassword(20);
-                    Program.AddSecret(password);
-                    string output = RunHost(step, 60000, "--password", password);
-                    if (!output.Contains("Done!"))
-                        throw new StepFailedException(step, "Setting the unattended password failed.", output);
-                    return StepState.Done;
-                }
-
                 case StepId:
                 {
                     string output = "";
@@ -203,10 +189,8 @@ namespace NtaRemoteHostSetup
 
                 case StepAssign:
                 {
-                    if (password == null)
-                        throw new StepFailedException(step, "The unattended password is not set. Start over.", "");
                     string output = RunHost(step, 120000, "--assign", "--token", Link.Token, "--device_name", computerName,
-                        "--address_book_name", AddressBook, "--address_book_password", password);
+                        "--address_book_name", AddressBook);
                     if (!output.Contains("Done!"))
                         throw new StepFailedException(step, "Adding the computer to NTA Remote failed.", output);
                     detail = Link.Group;
@@ -215,16 +199,22 @@ namespace NtaRemoteHostSetup
 
                 case StepFinish:
                 {
-                    if (password == null)
-                        throw new StepFailedException(step, "The unattended password is not set. Start over.", "");
-                    var body = new Dictionary<string, object> { { "id", Id }, { "password", password }, { "name", computerName } };
-                    var fin = api.Call("POST", "/enrol/finish", Link.Token, body);
-                    object stored;
-                    if (!fin.TryGetValue("password_stored", out stored) || !(stored is bool) || !(bool)stored)
-                        throw new StepFailedException(step, "NTA Remote did not confirm the password. Try again.", "");
-                    FinalName = Api.Str(fin, "name");
-                    if (FinalName.Length == 0) FinalName = computerName;
-                    return StepState.Done;
+                    // NTA Remote Host sets its own unattended password and sends it to NTA Remote, signed with
+                    // its device key. Store the name and wait (the server waits up to 25 s per call) until
+                    // NTA Remote has the password.
+                    var body = new Dictionary<string, object> { { "id", Id }, { "name", computerName } };
+                    for (int attempt = 0; attempt < 8; attempt++)
+                    {
+                        var fin = api.Call("POST", "/enrol/finish", Link.Token, body);
+                        FinalName = Api.Str(fin, "name");
+                        if (FinalName.Length == 0) FinalName = computerName;
+                        object stored;
+                        if (fin.TryGetValue("password_stored", out stored) && stored is bool && (bool)stored)
+                            return StepState.Done;
+                        Report(step, StepState.Running, "waiting for " + Product + " to send it");
+                    }
+                    throw new StepFailedException(step, Product + " has not sent its unattended password to NTA Remote yet. "
+                        + "Check that this computer can reach " + api.Server + ", then Retry.", "");
                 }
             }
             throw new InvalidOperationException("Unknown step " + step);

@@ -13,11 +13,14 @@ import json
 import secrets
 import ssl
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 LOCK = threading.Lock()
-STATE = {'requests': [], 'cli': [], 'finish': [], 'logins': 0, 'logouts': 0, 'links': []}
+STATE = {'requests': [], 'cli': [], 'finish': [], 'logins': 0, 'logouts': 0, 'links': [], 'host_passwords': [], 'names_sent': []}
+HOST_PW = {}   # sha256(id) -> sha256(password) reported by the host itself
+NAMES = {}     # sha256(id) -> name from the last enrolment
 GROUPS = [{'id': 'g-runners', 'path': 'NTA / CI runners'}, {'id': 'g-redrock', 'path': 'Station Casinos / Red Rock'}]
 TOKENS = {}    # enrolment token -> {'group': path, 'max': uses or 0, 'uses': n}
 SESSIONS = set()
@@ -156,13 +159,37 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200)
         if p == '/enrol/finish':
             tok = digest(self.bearer())
-            pw = str(b.get('password') or '')
-            match = next((c for c in reversed(STATE['cli']) if c['token'] == tok and c['id'] == digest(str(b.get('id')))), None)
+            rid = digest(str(b.get('id')))
+            match = next((c for c in reversed(STATE['cli']) if c['token'] == tok and c['id'] == rid), None)
             if not match:
                 return self.send(403, {'detail': 'This computer was not just enrolled with this link.'})
-            STATE['finish'].append({'name': b.get('name'), 'password_len': len(pw), 'password_matches_assign': match['password'] == digest(pw),
-                                    'group': match['group']})
-            return self.send(200, {'ok': True, 'password_stored': True, 'name': b.get('name') or 'PC'})
+            if b.get('name'):
+                NAMES[rid] = b.get('name')
+            for _ in range(25):  # like the manager: wait for the host to report its password
+                if rid in HOST_PW:
+                    break
+                time.sleep(1)
+            STATE['finish'].append({'name': b.get('name'), 'sent_password': bool(b.get('password')), 'group': match['group'],
+                                    'password_stored': rid in HOST_PW})
+            return self.send(200, {'ok': True, 'password_stored': rid in HOST_PW, 'name': b.get('name') or 'PC'})
+        if p == '/api/nta/host-password':
+            rid = digest(str(b.get('id')))
+            pw = str(b.get('password') or '')
+            ok = str(b.get('id', '')).isdigit() and len(pw) >= 12 and len(str(b.get('signature') or '')) == 88 and str(b.get('timestamp', '')).isdigit()
+            STATE['host_passwords'].append({'id': rid, 'password_len': len(pw), 'well_formed': ok})
+            if ok:
+                HOST_PW[rid] = digest(pw)
+            return self.send(200, {'accepted': ok})
+        if p == '/api/heartbeat':
+            rid = digest(str(b.get('id')))
+            rsp = {}
+            if str(b.get('id', '')).isdigit():
+                rsp['nta_name'] = NAMES.get(rid, '')
+                if rid not in HOST_PW:
+                    rsp['nta_need_password'] = True
+                if rsp['nta_name'] and rsp['nta_name'] not in STATE['names_sent']:
+                    STATE['names_sent'].append(rsp['nta_name'])
+            return self.send(200, rsp)
         return self.send(200, {})  # heartbeat, sysinfo and the like
 
 

@@ -108,3 +108,20 @@ pub fn display_name() -> Option<String> {
         .filter(|s| !s.is_empty())
         .cloned()
 }
+
+/// Config option (synced from the service to the app window) with the name this computer has in
+/// NTA Remote. Set from the manager's heartbeat reply; empty until a name is set there.
+pub const KEY_NTA_NAME: &str = "nta-name";
+
+/// The signed message for `/api/nta/host-password`: "nta-host-password\0<id>\0<password>\0<timestamp>".
+pub fn host_password_signed_msg(id: &str, password: &str, timestamp: &str) -> Vec<u8> {
+    let mut msg = Vec::with_capacity(18 + id.len() + password.len() + timestamp.len() + 2);
+    msg.extend_from_slice(b"nta-host-password\0");
+    msg.extend_from_slice(id.as_bytes());
+    msg.push(0);
+    msg.extend_from_slice(password.as_bytes());
+    msg.push(0);
+    msg.extend_from_slice(timestamp.as_bytes());
+    msg
+}
+

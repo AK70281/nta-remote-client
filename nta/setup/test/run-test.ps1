@@ -98,15 +98,17 @@ function Check-Enrolment([int]$n, [string]$name, [string]$group) {
   if (-not $c.id_ok -or -not $c.uuid_present) { Fail '--assign did not send a numeric ID and a uuid' }
   if ($c.device_name -ne $name) { Fail "--assign sent the name '$($c.device_name)', expected '$name'" }
   if ($c.address_book_name -ne 'NTA Remote') { Fail '--assign did not use the NTA Remote address book' }
-  if ($c.password_len -ne 20) { Fail "--assign sent a password of length $($c.password_len), expected 20" }
+  if ($c.password_len -ne 0) { Fail '--assign sent a password: the host sets and reports its own' }
   if ($c.group -ne $group) { Fail "enrolled into '$($c.group)', expected '$group'" }
-  if (-not $f.password_matches_assign) { Fail 'the password sent to /enrol/finish differs from the one given to --assign' }
-  if ($f.password_len -ne 20 -or $f.name -ne $name) { Fail 'finish did not get the password and the name' }
+  if ($f.sent_password -or $f.name -ne $name) { Fail 'finish should get the name and no password' }
+  if (-not $f.password_stored) { Fail 'the host did not report its unattended password (signed) within the wait' }
+  $hp = @($s.host_passwords | Where-Object { $_.id -eq $c.id })
+  if ($hp.Count -lt 1 -or -not $hp[-1].well_formed -or $hp[-1].password_len -ne 20) { Fail 'no well-formed signed password report from the host' }
   if (-not ($s.requests -contains 'POST /api/devices/cli https')) { Fail 'the host did not post --assign to https://remote.ntechassoc.com' }
   $svc = Get-Service -Name 'NTA-Remote-Host'
   if ($svc.Status -ne 'Running') { Fail "the NTA-Remote-Host service is $($svc.Status)" }
   if (Get-Content $log -Raw | Select-String -SimpleMatch $token) { Fail 'the log contains the enrolment token' }
-  Write-Host "OK: enrolment $n as '$name' into '$group': ID and uuid sent, 20-character password given to the host and stored, service running."
+  Write-Host "OK: enrolment $n as '$name' into '$group': ID and uuid sent, the host set its own 20-character password and reported it signed, service running."
 }
 
 try {
@@ -123,13 +125,16 @@ try {
     Check-Enrolment 1 'CI Runner PC 1' 'NTA / CI runners'
     $firstId = (State).cli[0].id
 
-    # 3. Run again on the same PC (update in place): same ID, new password, new name.
+    # 3. Run again on the same PC (update in place): same ID, password kept (already stored), new name.
     $code3 = Run-Silent @('--silent', '--token', $token, '--name', 'CI Runner PC 1 (again)')
     if ($code3 -ne 0) { ShowLog; Fail "second silent run exit code $code3" }
     Check-Enrolment 2 'CI Runner PC 1 (again)' 'NTA / CI runners'
     if ((State).cli[1].id -ne $firstId) { Fail 'the ID changed when running again' }
-    if ((State).cli[1].password -eq (State).cli[0].password) { Fail 'running again did not set a new password' }
-    Write-Host 'OK: running again keeps the ID and sets a new password.'
+    if (@((State).host_passwords).Count -ne 1) { Fail 'running again made the host report a second password' }
+    # The host shows the name from NTA Remote (heartbeat nta_name).
+    Start-Sleep -Seconds 40
+    if (-not ((State).names_sent -contains 'CI Runner PC 1 (again)')) { Fail 'the host was not sent its NTA Remote name' }
+    Write-Host 'OK: running again keeps the ID and the stored password; the host gets its NTA Remote name.'
   }
   else {
     # Windows PowerShell 5.1 has UI Automation built in.

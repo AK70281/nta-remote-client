@@ -260,6 +260,8 @@ async fn start_hbbs_sync_async() {
                 }
                 if let Ok(s) = response {
                     if let Ok(mut rsp) = serde_json::from_str::<HashMap::<&str, Value>>(&s) {
+                        #[cfg(not(target_os = "android"))]
+                        crate::nta_sync::handle_heartbeat(&mut rsp);
                         if rsp.remove("sysinfo").is_some() {
                             info_uploaded.uploaded = false;
                             config::Status::set("sysinfo_hash", "".to_owned());

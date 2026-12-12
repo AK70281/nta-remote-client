@@ -9,7 +9,11 @@ import 'package:flutter_hbb/utils/http_service.dart' as http;
 /// The app's name for people ("NTA Remote Host"); empty on a stock RustDesk build.
 String ntaDisplayName() => bind.mainGetHardOption(key: 'nta-display-name');
 
+/// The computer's name: the one set in NTA Remote when there is one (sent by the manager),
+/// otherwise the Windows computer name.
 String ntaComputerName() {
+  final managed = bind.mainGetOption(key: 'nta-name').trim();
+  if (managed.isNotEmpty) return managed;
   try {
     final info = jsonDecode(bind.mainGetLoginDeviceInfo());
     return (info['name'] ?? '').toString();

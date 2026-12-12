@@ -49,6 +49,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var watchIsInputMonitoring = false;
   var watchIsCanRecordAudio = false;
   Timer? _updateTimer;
+  String _ntaShownName = ''; // NTA
   bool isCardClosed = false;
 
   final RxBool _editHover = false.obs;
@@ -723,6 +724,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       final error = await bind.mainGetError();
       if (systemError != error) {
         systemError = error;
+        setState(() {});
+      }
+      // NTA: refresh when NTA Remote renames this computer.
+      final ntaName = ntaComputerName();
+      if (ntaName != _ntaShownName) {
+        _ntaShownName = ntaName;
         setState(() {});
       }
       final v = await mainGetBoolOption(kOptionStopService);

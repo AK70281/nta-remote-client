@@ -118,3 +118,12 @@ receives a binary must be able to get the corresponding source code. NTA meets t
   there as a download (for example the tag's source archive) for at least as long as the binaries
   are distributed.
 * Keep `LICENCE` and this file with the source, and do not remove RustDesk's copyright notices.
+
+## Unattended password and name from NTA Remote (host)
+- `src/nta_sync.rs`, hooked into the heartbeat in `src/hbbs_http/sync.rs`: when the manager's heartbeat reply
+  says `nta_need_password`, NTA Remote Host sets a new random 20-character permanent password and posts it
+  to `/api/nta/host-password`, signed (Ed25519) with the device key its ID is registered with on the ID
+  server: message `nta-host-password\0<id>\0<password>\0<timestamp>`. The host is the only source of
+  unattended passwords, so the manager and the host cannot disagree. `nta_name` is stored as the `nta-name`
+  option and shown in the host app (`flutter/lib/nta.dart`) instead of the Windows computer name.
+- `nta/setup`: Host Setup no longer sets a password; it waits for the host's own report.
