@@ -12,7 +12,7 @@ String ntaDisplayName() => bind.mainGetHardOption(key: 'nta-display-name');
 /// The computer's name: the one set in NTA Remote when there is one (sent by the manager),
 /// otherwise the Windows computer name.
 String ntaComputerName() {
-  final managed = bind.mainGetOption(key: 'nta-name').trim();
+  final managed = bind.mainGetOptionSync(key: 'nta-name').trim();
   if (managed.isNotEmpty) return managed;
   try {
     final info = jsonDecode(bind.mainGetLoginDeviceInfo());
