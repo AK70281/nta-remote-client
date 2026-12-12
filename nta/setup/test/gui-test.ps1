@@ -28,7 +28,7 @@ function Wait-For([scriptblock]$Test, [int]$Seconds, [string]$What) {
   if ($script:win) {
     Write-Host "UIA tree of the setup window:"
     $all = $script:win.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
-    foreach ($x in $all) { Write-Host ("  {0} id='{1}' name='{2}' offscreen={3}" -f $x.Current.ControlType.ProgrammaticName, $x.Current.AutomationId, $x.Current.Name, $x.Current.IsOffscreen) }
+    foreach ($x in $all) { Write-Host ("  {0} id='{1}' help='{2}' name='{3}'" -f $x.Current.ControlType.ProgrammaticName, $x.Current.AutomationId, $x.Current.HelpText, $x.Current.Name) }
   }
   throw "TEST FAILED: timed out waiting for $What"
 }
@@ -40,7 +40,10 @@ $script:win = Wait-For {
 if ($win.Current.Name -ne 'NTA Remote Host Setup') { throw "TEST FAILED: unexpected window '$($win.Current.Name)'" }
 
 function El([string]$Id) {
-  $e = $script:win.FindFirst($Scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $Id)))
+  $byId = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $Id)
+  $byHelp = New-Object System.Windows.Automation.PropertyCondition($AE::HelpTextProperty, $Id)
+  $either = New-Object System.Windows.Automation.OrCondition -ArgumentList (,[System.Windows.Automation.Condition[]]@($byId, $byHelp))
+  $e = $script:win.FindFirst($Scope::Descendants, $either)
   if ($e) { return $e }  # hidden WinForms pages are not in the UIA tree; IsOffscreen is unreliable on a headless runner
 }
 

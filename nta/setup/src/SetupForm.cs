@@ -87,7 +87,19 @@ namespace NtaRemoteHostSetup
             BuildChoose();
             BuildProgress();
             BuildDone();
+            TagForAutomation(this);
             ShowSignIn();
+        }
+
+        // .NET Framework WinForms reports window handles as UI Automation ids, so expose each named control's
+        // name as its help text (AccessibleDescription) for automated testing and remote-support tooling.
+        static void TagForAutomation(Control parent)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                if (!string.IsNullOrEmpty(c.Name) && c.AccessibleDescription == null) c.AccessibleDescription = c.Name;
+                TagForAutomation(c);
+            }
         }
 
         int S(int px) { return (int)Math.Round(px * scale); }
