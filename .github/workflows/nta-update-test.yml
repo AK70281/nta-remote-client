@@ -1,0 +1,58 @@
+# Install-over test on a throwaway Windows runner: install one NTA Remote Host build, then run a
+# newer build with `--update` (what a host does when NTA Remote pushes an update) and check the new
+# build is installed, the service runs and the ID is kept. The hosts file blocks the real server.
+name: NTA update test
+
+on:
+  workflow_dispatch:
+    inputs:
+      old:
+        description: "Release tag installed first (e.g. nta-b18)"
+        type: string
+        required: true
+      new:
+        description: "Release tag to update to (e.g. nta-b19)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Install, then update in place
+        shell: pwsh
+        env:
+          OLD: ${{ inputs.old }}
+          NEW: ${{ inputs.new }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Content "$env:WINDIR\System32\drivers\etc\hosts" "`r`n127.0.0.1 remote.ntechassoc.com"
+          $base = 'https://github.com/AK70281/nta-remote-client/releases/download'
+          $old = Join-Path $env:RUNNER_TEMP 'old.exe'; $new = Join-Path $env:RUNNER_TEMP 'new.exe'
+          Invoke-WebRequest "$base/$env:OLD/NTARemoteHost-1.5.5-x64.exe" -OutFile $old
+          Invoke-WebRequest "$base/$env:NEW/NTARemoteHost-1.5.5-x64.exe" -OutFile $new
+          $installed = 'C:\Program Files\NTA-Remote-Host\NTA-Remote-Host.exe'
+          function WaitFor($what, [scriptblock]$ok, $secs = 120) {
+            for ($i = 0; $i -lt $secs; $i++) { if (& $ok) { "OK: $what"; return }; Start-Sleep 1 }
+            throw "TEST FAILED: $what"
+          }
+          Start-Process $old -ArgumentList '--silent-install'
+          WaitFor 'old build installed and service running' { (Test-Path $installed) -and ((Get-Service NTA-Remote-Host -ErrorAction SilentlyContinue).Status -eq 'Running') }
+          Start-Sleep 10
+          $id1 = [regex]::Match((& $installed --get-id | Out-String), '\d{6,12}').Value
+          if (-not $id1) { throw 'TEST FAILED: no ID from the old build' }
+          $newHash = (Get-FileHash $installed).Hash
+          "old installed hash differs from new: $((Get-FileHash $old).Hash -ne (Get-FileHash $new).Hash)"
+          # What the host does: launch the verified new build with --update.
+          Start-Process $new -ArgumentList '--update'
+          WaitFor 'installed exe replaced by the new build' { (Test-Path $installed) -and ((Get-FileHash $installed -ErrorAction SilentlyContinue).Hash -ne $newHash) } 180
+          WaitFor 'service running after the update' { (Get-Service NTA-Remote-Host -ErrorAction SilentlyContinue).Status -eq 'Running' }
+          Start-Sleep 10
+          $id2 = [regex]::Match((& $installed --get-id | Out-String), '\d{6,12}').Value
+          if ($id2 -ne $id1) { throw 'TEST FAILED: the ID changed in the update' }
+          'OK: same ID after the update'
+          (Get-Item $installed).VersionInfo | Format-List ProductName, FileVersion

@@ -20,6 +20,7 @@ static PASSWORD_REPORT_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomi
 pub fn handle_heartbeat(rsp: &mut HashMap<&str, Value>) {
     let name = rsp.remove("nta_name");
     let need_password = rsp.remove("nta_need_password").and_then(|v| v.as_bool()) == Some(true);
+    let update = rsp.remove("nta_update");
     if VARIANT != Some("host") {
         return;
     }
@@ -29,6 +30,23 @@ pub fn handle_heartbeat(rsp: &mut HashMap<&str, Value>) {
             config::Config::set_option(KEY_NTA_NAME.to_owned(), name);
         }
     }
+    #[cfg(target_os = "windows")]
+    if let Some(u) = update.as_ref().and_then(Value::as_object) {
+        let text = |k: &str| u.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+        let size = u.get("size").and_then(Value::as_u64).unwrap_or_default();
+        let build = match u.get("build") {
+            Some(Value::Number(n)) => n.to_string(),
+            Some(Value::String(b)) => b.clone(),
+            _ => String::new(),
+        };
+        if size > 0 && !text("url").is_empty() && text("sha256").len() == 64
+            && build != crate::nta::build_number()
+        {
+            crate::updater::nta_update(text("url"), size, text("sha256"), build);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = update;
     if need_password
         && !PASSWORD_REPORT_RUNNING.swap(true, std::sync::atomic::Ordering::SeqCst)
     {

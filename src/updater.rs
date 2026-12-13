@@ -634,3 +634,46 @@ pub fn check_update_as_root() -> ResultType<bool> {
     }
     result.map(|_| true)
 }
+
+
+/// NTA: install the NTA Remote Host build NTA Remote asked for (heartbeat `nta_update`).
+/// Same verified path as RustDesk's own auto update: a GitHub release download only, size and
+/// SHA-256 checked, then the new build runs `--update`. Waits while someone is connected; NTA
+/// Remote keeps asking on later heartbeats until the new build reports in.
+#[cfg(target_os = "windows")]
+pub fn nta_update(url: String, size: u64, sha256: String, build: String) {
+    use std::sync::atomic::AtomicBool;
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    if !crate::platform::is_installed() {
+        return;
+    }
+    {
+        let mut last = LAST.lock().unwrap();
+        if last.map_or(false, |t| t.elapsed() < Duration::from_secs(120)) {
+            return;
+        }
+        *last = Some(Instant::now());
+    }
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let result = (|| -> ResultType<()> {
+            let Some(file_path) = get_update_download_file_from_url(&url) else {
+                bail!("not an NTA release download: {url}");
+            };
+            ensure_verified_update_artifact(&url, &file_path, size, &sha256)?;
+            if !has_no_active_conns() {
+                bail!("someone is connected; updating once they leave");
+            }
+            log::info!("NTA Remote asked for build {build}: updating");
+            update_new_version(false, &build, &file_path, &sha256);
+            Ok(())
+        })();
+        if let Err(e) = result {
+            log::warn!("NTA update to build {build}: {e}");
+        }
+        RUNNING.store(false, Ordering::SeqCst);
+    });
+}
