@@ -39,6 +39,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:vector_math/vector_math.dart' show Vector2;
 
 import '../common.dart';
+import '../nta.dart';
 import '../utils/image.dart' as img;
 import '../common/widgets/dialog.dart';
 import 'input_model.dart';
@@ -124,6 +125,7 @@ class FfiModel with ChangeNotifier {
   DateTime? _offlineReconnectStartTime;
   bool _androidDocumentPickerActive = false;
   bool _androidDocumentPickerInterruptedConnection = false;
+  bool _ntaPasswordTried = false; // NTA
   bool _viewOnly = false;
   bool _showMyCursor = false;
   WeakReference<FFI> parent;
@@ -921,7 +923,22 @@ class FfiModel with ChangeNotifier {
     } else if (type == 'input-2fa') {
       enter2FaDialog(sessionId, dialogManager);
     } else if (type == 'input-password') {
-      enterPasswordDialog(sessionId, dialogManager);
+      // NTA: every way of opening a connection (web-page links, recent, address book, typed ID)
+      // ends here when no password was given. Ask NTA Remote for the stored unattended password
+      // once per session before showing the password box.
+      final ffi = parent.target;
+      if (!_ntaPasswordTried && ffi != null && ffi.id.isNotEmpty) {
+        _ntaPasswordTried = true;
+        ntaLookupPassword(ffi.id).then((password) {
+          if (password.isNotEmpty) {
+            ffi.login('', '', sessionId, password, false);
+          } else {
+            enterPasswordDialog(sessionId, dialogManager);
+          }
+        });
+      } else {
+        enterPasswordDialog(sessionId, dialogManager);
+      }
     } else if (type == 'terminal-admin-login' ||
         type == 'terminal-admin-login-request-approval') {
       enterUserLoginDialog(sessionId, dialogManager, 'terminal-admin-login-tip',
