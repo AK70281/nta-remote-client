@@ -4,16 +4,21 @@
 name: NTA update test
 
 on:
+  # A dispatch-only workflow cannot be started until it is on the default branch; a push to the
+  # nta-test branch runs it with the defaults below.
+  push:
+    branches:
+      - nta-test
   workflow_dispatch:
     inputs:
       old:
         description: "Release tag installed first (e.g. nta-b18)"
         type: string
-        required: true
+        default: nta-b16
       new:
         description: "Release tag to update to (e.g. nta-b19)"
         type: string
-        required: true
+        default: nta-b18
 
 permissions:
   contents: read
@@ -26,8 +31,8 @@ jobs:
       - name: Install, then update in place
         shell: pwsh
         env:
-          OLD: ${{ inputs.old }}
-          NEW: ${{ inputs.new }}
+          OLD: ${{ inputs.old || 'nta-b16' }}
+          NEW: ${{ inputs.new || 'nta-b18' }}
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Content "$env:WINDIR\System32\drivers\etc\hosts" "`r`n127.0.0.1 remote.ntechassoc.com"
