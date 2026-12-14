@@ -2483,7 +2483,8 @@ impl Connection<'_> {
     }
 
     fn audio_enabled(&self) -> bool {
-        self.audio && !self.disable_audio
+        // NTA: the viewer's "Mute" (disable-audio, on by default) mutes desktop sound, not a voice call.
+        self.audio && (!self.disable_audio || self.voice_calling)
     }
 
     #[cfg(any(target_os = "windows", feature = "unix-file-copy-paste"))]
@@ -4139,7 +4140,7 @@ impl Connection<'_> {
                         _ => {}
                     },
                     Some(misc::Union::AudioFormat(format)) => {
-                        if !self.disable_audio {
+                        if !self.disable_audio || self.voice_calling {
                             // Drop the audio sender previously.
                             drop(std::mem::replace(&mut self.audio_sender, None));
                             self.audio_sender = Some(start_audio_thread());
@@ -4240,7 +4241,7 @@ impl Connection<'_> {
                     _ => {}
                 },
                 Some(message::Union::AudioFrame(frame)) => {
-                    if !self.disable_audio {
+                    if !self.disable_audio || self.voice_calling {
                         if let Some(sender) = &self.audio_sender {
                             allow_err!(sender.send(MediaData::AudioFrame(Box::new(frame))));
                         } else {
@@ -5061,16 +5062,15 @@ impl Connection<'_> {
             } else {
                 self.send_to_cm(Data::CloseVoiceCall("".to_owned()));
             }
-            self.send(msg).await;
             self.voice_calling = accepted;
-            if self.is_authed_view_camera_conn() {
-                if let Some(s) = self.server.upgrade() {
-                    s.write().unwrap().subscribe(
-                        super::audio_service::NAME,
-                        self.inner.clone(),
-                        self.audio_enabled() && accepted,
-                    );
-                }
+            self.send(msg).await;
+            if let Some(s) = self.server.upgrade() {
+                // NTA: also for desktop sessions, so a call works while desktop sound is muted.
+                s.write().unwrap().subscribe(
+                    super::audio_service::NAME,
+                    self.inner.clone(),
+                    self.audio_enabled() && (accepted || !self.is_authed_view_camera_conn()),
+                );
             }
         } else {
             log::warn!("Possible a voice call attack.");
@@ -5082,12 +5082,11 @@ impl Connection<'_> {
         // Notify the connection manager that the voice call has been closed.
         self.send_to_cm(Data::CloseVoiceCall("".to_owned()));
         self.voice_calling = false;
-        if self.is_authed_view_camera_conn() {
-            if let Some(s) = self.server.upgrade() {
-                s.write()
-                    .unwrap()
-                    .subscribe(super::audio_service::NAME, self.inner.clone(), false);
-            }
+        if let Some(s) = self.server.upgrade() {
+            let keep = !self.is_authed_view_camera_conn() && self.audio_enabled();
+            s.write()
+                .unwrap()
+                .subscribe(super::audio_service::NAME, self.inner.clone(), keep);
         }
     }
 

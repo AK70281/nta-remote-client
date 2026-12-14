@@ -127,3 +127,9 @@ receives a binary must be able to get the corresponding source code. NTA meets t
   unattended passwords, so the manager and the host cannot disagree. `nta_name` is stored as the `nta-name`
   option and shown in the host app (`flutter/lib/nta.dart`) instead of the Windows computer name.
 - `nta/setup`: Host Setup no longer sets a password; it waits for the host's own report.
+
+## Voice calls work while desktop sound is muted
+- The Viewer mutes desktop sound by default (`disable-audio`). Upstream, that option also silenced voice calls in
+  both directions. `src/server/connection.rs` (`audio_enabled`, AudioFormat/AudioFrame from the viewer,
+  `handle_voice_call`, `close_voice_call`) and `src/client/io_loop.rs` (AudioFrame) now let audio through during a
+  voice call; desktop sound stays muted outside calls.
