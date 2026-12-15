@@ -1,0 +1,86 @@
+# Full push-update test on a throwaway Windows runner: install NTA Remote Host build OLD, let a
+# stand-in NTA Remote (127.0.0.1:443 via the hosts file) offer build NEW on the heartbeat, and
+# check the host installs it itself and comes back on NEW with the same ID and the service running.
+name: NTA push update test
+
+on:
+  push:
+    branches:
+      - nta-test
+  workflow_dispatch:
+    inputs:
+      old:
+        type: string
+        default: nta-b21
+      new:
+        type: string
+        default: nta-b23
+
+permissions:
+  contents: read
+
+jobs:
+  push-update:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - name: Install OLD, push NEW, check it comes back
+        shell: pwsh
+        env:
+          OLD: ${{ inputs.old || 'nta-b21' }}
+          NEW: ${{ inputs.new || 'nta-b23' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP 'push'; New-Item -ItemType Directory -Force $work | Out-Null
+          $state = Join-Path $work 'state.json'
+          $base = 'https://github.com/AK70281/nta-remote-client/releases/download'
+          $file = 'NTARemoteHost-1.5.5-x64.exe'
+          $old = Join-Path $work 'old.exe'; $new = Join-Path $work 'new.exe'
+          Invoke-WebRequest "$base/$env:OLD/$file" -OutFile $old
+          Invoke-WebRequest "$base/$env:NEW/$file" -OutFile $new
+          $newSha = (Get-FileHash $new -Algorithm SHA256).Hash.ToLower()
+          $newSize = (Get-Item $new).Length
+          $newBuild = $env:NEW -replace '^nta-b', ''
+          # Stand-in server: self-signed cert trusted on this runner, hosts file points at it.
+          $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+          $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=remote.ntechassoc.com', $rsa,
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+          $san = [System.Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new(); $san.AddDnsName('remote.ntechassoc.com')
+          $req.CertificateExtensions.Add($san.Build())
+          $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddDays(2))
+          Set-Content (Join-Path $work 'cert.pem') $cert.ExportCertificatePem() -Encoding ascii
+          Set-Content (Join-Path $work 'key.pem') $rsa.ExportPkcs8PrivateKeyPem() -Encoding ascii
+          $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+          $store.Open('ReadWrite'); $store.Add([System.Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.Export('Cert'))); $store.Close()
+          Add-Content "$env:WINDIR\System32\drivers\etc\hosts" "`r`n127.0.0.1 remote.ntechassoc.com"
+          ipconfig /flushdns | Out-Null
+          Start-Process python -NoNewWindow -RedirectStandardError (Join-Path $work 'mock.err') -ArgumentList @('-I', "$PWD\nta\push-test\mock_push.py",
+            '--url', "$base/$env:NEW/$file", '--sha', $newSha, '--size', $newSize, '--build', $newBuild,
+            '--cert', (Join-Path $work 'cert.pem'), '--key', (Join-Path $work 'key.pem'), '--state', $state)
+          Start-Sleep 3
+          function State { if (Test-Path $state) { Get-Content $state -Raw | ConvertFrom-Json } }
+          function WaitFor($what, [scriptblock]$ok, $secs) {
+            for ($i = 0; $i -lt $secs; $i++) { if (& $ok) { "OK: $what ($i s)"; return }; Start-Sleep 1 }
+            $s = State; "builds reported: $($s.builds -join ',')  offers: $($s.offers)  requests: $(@($s.requests).Count)"
+            Get-Content "C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\NTA-Remote-Host\log\server\*.log" -Tail 40 -ErrorAction SilentlyContinue | Select-String -Pattern 'update|NTA' 
+            throw "TEST FAILED: $what"
+          }
+          $installed = 'C:\Program Files\NTA-Remote-Host\NTA-Remote-Host.exe'
+          Start-Process $old -ArgumentList '--silent-install'
+          WaitFor "build $env:OLD installed, service running" { (Test-Path $installed) -and ((Get-Service NTA-Remote-Host -ErrorAction SilentlyContinue).Status -eq 'Running') } 120
+          Start-Sleep 8
+          $id1 = [regex]::Match((& $installed --get-id | Out-String), '\d{6,12}').Value
+          if (-not $id1) { throw 'TEST FAILED: no ID' }
+          $oldBuild = $env:OLD -replace '^nta-b', ''
+          WaitFor "host reports build $oldBuild" { (State).builds -contains $oldBuild } 180
+          WaitFor 'server offered the update on a heartbeat' { (State).offers -ge 1 } 180
+          WaitFor "installed exe replaced by build $newBuild" { (Get-FileHash $installed -ErrorAction SilentlyContinue).Hash.ToLower() -eq $newSha } 600
+          WaitFor 'service running after the update' { (Get-Service NTA-Remote-Host -ErrorAction SilentlyContinue).Status -eq 'Running' } 180
+          WaitFor "host back online and reporting build $newBuild" { (State).builds -contains $newBuild } 300
+          Start-Sleep 5
+          $id2 = [regex]::Match((& $installed --get-id | Out-String), '\d{6,12}').Value
+          if ($id2 -ne $id1) { throw 'TEST FAILED: the ID changed' }
+          'OK: same ID after the pushed update'
+          $s = State; "offers made: $($s.offers); builds reported: $(($s.builds | Select-Object -Unique) -join ' -> ')"
