@@ -177,8 +177,10 @@ pub fn get_update_download_file_from_url(url: &str) -> Option<PathBuf> {
     let tag = segments.next()?;
     let filename = segments.next()?;
 
-    if owner != "rustdesk"
-        || repo != "rustdesk"
+    // NTA: NTA Remote pushes NTA builds from the NTA fork's releases (heartbeat `nta_update`).
+    let official = owner == "rustdesk" && repo == "rustdesk";
+    let nta = owner == "AK70281" && repo == "nta-remote-client";
+    if !(official || nta)
         || releases != "releases"
         || download != "download"
         || tag.is_empty()

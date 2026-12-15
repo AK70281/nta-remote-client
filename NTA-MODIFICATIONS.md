@@ -133,3 +133,8 @@ receives a binary must be able to get the corresponding source code. NTA meets t
   both directions. `src/server/connection.rs` (`audio_enabled`, AudioFormat/AudioFrame from the viewer,
   `handle_voice_call`, `close_voice_call`) and `src/client/io_loop.rs` (AudioFrame) now let audio through during a
   voice call; desktop sound stays muted outside calls.
+
+## Pushed host updates: allow the NTA fork's releases
+- `src/updater/artifact.rs`: the updater only accepted downloads from rustdesk/rustdesk releases, so pushed NTA
+  updates were refused. It now also accepts `https://github.com/AK70281/nta-remote-client/releases/download/<tag>/<file>`.
+  Size and SHA-256 are still checked against what NTA Remote sent. Found by the CI push-update test (build 21 → 23).

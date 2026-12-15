@@ -64,7 +64,10 @@ jobs:
           function WaitFor($what, [scriptblock]$ok, $secs) {
             for ($i = 0; $i -lt $secs; $i++) { if (& $ok) { "OK: $what ($i s)"; return }; Start-Sleep 1 }
             $s = State; "builds reported: $($s.builds -join ',')  offers: $($s.offers)  requests: $(@($s.requests).Count)"
-            Get-Content "C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\NTA-Remote-Host\log\server\*.log" -Tail 40 -ErrorAction SilentlyContinue | Select-String -Pattern 'update|NTA' 
+            foreach ($d in 'C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\NTA-Remote-Host', 'C:\Windows\System32\config\systemprofile\AppData\Roaming\NTA-Remote-Host', "$env:APPDATA\NTA-Remote-Host") {
+              Get-ChildItem $d -Recurse -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object {
+                "== $($_.FullName)"; Get-Content $_.FullName -Tail 400 | Select-String -Pattern 'update|Updat|NTA|verif' | Select-Object -Last 25 }
+            }
             throw "TEST FAILED: $what"
           }
           $installed = 'C:\Program Files\NTA-Remote-Host\NTA-Remote-Host.exe'
