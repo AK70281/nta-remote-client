@@ -79,9 +79,14 @@ jobs:
           $oldBuild = $env:OLD -replace '^nta-b', ''
           WaitFor "host reports build $oldBuild" { (State).builds -contains $oldBuild } 180
           WaitFor 'server offered the update on a heartbeat' { (State).offers -ge 1 } 180
-          WaitFor "installed exe replaced by build $newBuild" { (Get-FileHash $installed -ErrorAction SilentlyContinue).Hash.ToLower() -eq $newSha } 600
+          # The installed exe is not a byte copy of the installer, so success is the host itself
+          # coming back online and reporting the new build.
+          WaitFor "host back online and reporting build $newBuild" { (State).builds -contains $newBuild } 600
           WaitFor 'service running after the update' { (Get-Service NTA-Remote-Host -ErrorAction SilentlyContinue).Status -eq 'Running' } 180
-          WaitFor "host back online and reporting build $newBuild" { (State).builds -contains $newBuild } 300
+          $offersAtReturn = (State).offers
+          Start-Sleep 60
+          if ((State).offers -ne $offersAtReturn) { throw 'TEST FAILED: the server kept offering the update after the host came back' }
+          'OK: no more offers once the host is on the new build'
           Start-Sleep 5
           $id2 = [regex]::Match((& $installed --get-id | Out-String), '\d{6,12}').Value
           if ($id2 -ne $id1) { throw 'TEST FAILED: the ID changed' }
