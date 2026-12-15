@@ -507,11 +507,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           watchIsProcessTrust = true;
         }, help: 'Help', link: translate("doc_mac_permission"));
       } else if (!bind.mainIsCanInputMonitoring(prompt: false)) {
-        return buildInstallCard("Permissions", "config_input", "Configure",
+        // NTA: a guided setup (live status, the exact settings pane, clearing a stale entry from
+        // an earlier build, restart) instead of a single prompt that macOS shows only once.
+        return buildInstallCard("Mac setup",
+            "Finish setting up this Mac so your keyboard works on remote computers.", "Set up",
             () async {
-          bind.mainIsCanInputMonitoring(prompt: true);
-          watchIsInputMonitoring = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
+          await ntaShowMacSetup(context);
+          setState(() {});
+        });
       } else if (!isOutgoingOnly &&
           !svcStopped.value &&
           bind.mainIsInstalled() &&
