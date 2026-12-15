@@ -11,7 +11,7 @@ on:
     inputs:
       old:
         type: string
-        default: nta-b21
+        default: nta-b24
       new:
         type: string
         default: nta-b23
@@ -28,7 +28,7 @@ jobs:
       - name: Install OLD, push NEW, check it comes back
         shell: pwsh
         env:
-          OLD: ${{ inputs.old || 'nta-b21' }}
+          OLD: ${{ inputs.old || 'nta-b24' }}
           NEW: ${{ inputs.new || 'nta-b23' }}
           GH_TOKEN: ${{ github.token }}
         run: |
