@@ -10,6 +10,7 @@ import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/nta.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
@@ -2891,8 +2892,11 @@ class _ChatMenuState extends State<_ChatMenu> {
     return MenuButton(
       child: Text(translate('Voice call')),
       ffi: widget.ffi,
-      onPressed: () =>
-          bind.sessionRequestVoiceCall(sessionId: widget.ffi.sessionId),
+      onPressed: () async {
+        // NTA: on a Mac, ask for the microphone first so the other side can hear you.
+        if (!await ntaEnsureMicrophone()) return;
+        bind.sessionRequestVoiceCall(sessionId: widget.ffi.sessionId);
+      },
     );
   }
 }

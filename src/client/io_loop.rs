@@ -599,7 +599,18 @@ impl<T: InvokeUiSession> Remote<T> {
             // It's better to distinguish the server side and client side.
             // But it' not necessary for now, because it's not a common case.
             // And it is immediately known when the input device is changed.
-            crate::audio_service::set_voice_call_input_device(get_default_sound_input(), false);
+            // NTA: the microphone chosen in the Viewer's settings (nta-voice-input), else the default.
+            let chosen = hbb_common::config::LocalConfig::get_option("nta-voice-input");
+            #[cfg(feature = "flutter")]
+            let known = crate::ui_interface::get_sound_inputs().contains(&chosen);
+            #[cfg(not(feature = "flutter"))]
+            let known = true;
+            let input = if chosen.is_empty() || !known {
+                get_default_sound_input()
+            } else {
+                Some(chosen)
+            };
+            crate::audio_service::set_voice_call_input_device(input, false);
             // Create a channel to receive error or closed message
             let (tx, rx) = std::sync::mpsc::channel();
             let (tx_audio_data, mut rx_audio_data) =

@@ -2377,9 +2377,21 @@ impl AudioHandler {
     /// Start the audio playback.
     #[cfg(not(target_os = "linux"))]
     fn start_audio(&mut self, format0: AudioFormat) -> ResultType<()> {
-        let device = AUDIO_HOST
-            .default_output_device()
-            .with_context(|| "Failed to get default output device")?;
+        // NTA: the speakers chosen in the Viewer's settings (nta-audio-output), else the default.
+        let chosen = LocalConfig::get_option("nta-audio-output");
+        let picked = if chosen.is_empty() {
+            None
+        } else {
+            AUDIO_HOST.output_devices().ok().and_then(|mut d| {
+                d.find(|dev| dev.name().map(|n| n == chosen).unwrap_or(false))
+            })
+        };
+        let device = match picked {
+            Some(d) => d,
+            None => AUDIO_HOST
+                .default_output_device()
+                .with_context(|| "Failed to get default output device")?,
+        };
         log::info!(
             "Using default output device: \"{}\"",
             device.name().unwrap_or("".to_owned())

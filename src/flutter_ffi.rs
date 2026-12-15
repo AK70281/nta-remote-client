@@ -996,6 +996,27 @@ pub fn main_get_sound_inputs() -> Vec<String> {
     vec![String::from("")]
 }
 
+/// NTA: speaker / headphone devices, for the Viewer's voice-call settings.
+pub fn main_get_sound_outputs() -> Vec<String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "linux")))]
+    {
+        use cpal::traits::{DeviceTrait, HostTrait};
+        let mut out = Vec::new();
+        if let Ok(devices) = cpal::default_host().output_devices() {
+            for d in devices {
+                if let Ok(name) = d.name() {
+                    if !out.contains(&name) {
+                        out.push(name);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+    #[cfg(any(target_os = "android", target_os = "ios", target_os = "linux"))]
+    Vec::new()
+}
+
 pub fn main_get_login_device_info() -> SyncReturn<String> {
     SyncReturn(get_login_device_info_json())
 }

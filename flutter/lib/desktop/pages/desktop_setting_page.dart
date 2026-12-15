@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/nta.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -784,7 +785,8 @@ class _GeneralState extends State<_General> {
 
   Widget audio(BuildContext context) {
     if (bind.isOutgoingOnly()) {
-      return const Offstage();
+      // NTA: the Viewer chooses its microphone and speakers for voice calls.
+      return const NtaVoiceCallSettings();
     }
 
     builder(devices, currentDevice, setDevice) {

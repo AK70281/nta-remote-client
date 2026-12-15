@@ -138,3 +138,9 @@ receives a binary must be able to get the corresponding source code. NTA meets t
 - `src/updater/artifact.rs`: the updater only accepted downloads from rustdesk/rustdesk releases, so pushed NTA
   updates were refused. It now also accepts `https://github.com/AK70281/nta-remote-client/releases/download/<tag>/<file>`.
   Size and SHA-256 are still checked against what NTA Remote sent. Found by the CI push-update test (build 21 → 23).
+
+## Voice calls: choose the microphone and speakers (Viewer)
+- Viewer settings (General → audio card, `NtaVoiceCallSettings` in `flutter/lib/nta.dart`): Microphone and Speakers,
+  stored as local options `nta-voice-input` / `nta-audio-output`. `src/client/io_loop.rs` (start_voice_call) and
+  `src/client.rs` (start_audio) use them, falling back to the system default. `main_get_sound_outputs` in
+  `src/flutter_ffi.rs` lists output devices. On a Mac the Voice call button asks for the microphone first.

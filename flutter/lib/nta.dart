@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:get/get.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/utils/http_service.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
@@ -197,4 +198,104 @@ Future<void> ntaRelaunch() async {
   final app = File(Platform.resolvedExecutable).parent.parent.parent.path;
   await Process.start('/bin/sh', ['-c', 'sleep 1; open -n "$app"'], mode: ProcessStartMode.detached);
   exit(0);
+}
+
+/// NTA: Viewer settings card for voice calls: which microphone and which speakers to use.
+class NtaVoiceCallSettings extends StatefulWidget {
+  const NtaVoiceCallSettings({super.key});
+  @override
+  State<NtaVoiceCallSettings> createState() => _NtaVoiceCallSettingsState();
+}
+
+class _NtaVoiceCallSettingsState extends State<NtaVoiceCallSettings> {
+  static const _def = 'System default';
+  List<String> inputs = [];
+  List<String> outputs = [];
+  String input = '';
+  String output = '';
+  bool micAllowed = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final i = (await bind.mainGetSoundInputs()).toList();
+    final o = (await bind.mainGetSoundOutputs()).toList();
+    final mic = !Platform.isMacOS ||
+        (await osxCanRecordAudio()) == PermissionAuthorizeType.authorized;
+    if (!mounted) return;
+    setState(() {
+      inputs = i;
+      outputs = o;
+      input = bind.mainGetLocalOption(key: 'nta-voice-input');
+      output = bind.mainGetLocalOption(key: 'nta-audio-output');
+      micAllowed = mic;
+    });
+  }
+
+  Widget _pick(String label, List<String> items, String value, ValueChanged<String> onPick) {
+    final all = [_def, ...items];
+    final shown = value.isEmpty || !items.contains(value) ? _def : value;
+    return Row(children: [
+      SizedBox(width: 110, child: Text(label)),
+      Expanded(
+        child: DropdownButton<String>(
+          isExpanded: true,
+          value: shown,
+          items: all.map((d) => DropdownMenuItem(value: d, child: Text(d, overflow: TextOverflow.ellipsis))).toList(),
+          onChanged: (v) => onPick(v == null || v == _def ? '' : v),
+        ),
+      ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Voice calls', style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 6),
+      _pick('Microphone', inputs, input, (v) async {
+        await bind.mainSetLocalOption(key: 'nta-voice-input', value: v);
+        setState(() => input = v);
+      }),
+      _pick('Speakers', outputs, output, (v) async {
+        await bind.mainSetLocalOption(key: 'nta-audio-output', value: v);
+        setState(() => output = v);
+      }),
+      if (!micAllowed)
+        Row(children: [
+          const Expanded(child: Text('This Mac has not allowed NTA Remote Viewer to use the microphone.')),
+          TextButton(
+              onPressed: () async {
+                await osxRequestAudio();
+                launchUrl(Uri.parse('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'));
+                await _load();
+              },
+              child: const Text('Allow')),
+        ]),
+      const Text('Applies to the next call. Desktop sound from remote computers stays muted unless you unmute it in a session.',
+          style: TextStyle(fontSize: 12)),
+    ]).paddingSymmetric(horizontal: 20, vertical: 12);
+  }
+}
+
+/// NTA: before a voice call on a Mac, make sure the microphone is allowed (macOS otherwise
+/// records silence and the other side hears nothing).
+Future<bool> ntaEnsureMicrophone() async {
+  if (!Platform.isMacOS) return true;
+  bool ok;
+  try {
+    if ((await osxCanRecordAudio()) == PermissionAuthorizeType.authorized) return true;
+    ok = await osxRequestAudio();
+  } catch (_) {
+    return true; // the permission channel is not available in this window: let the call start
+  }
+  if (!ok) {
+    showToast('Allow the microphone for NTA Remote Viewer in System Settings, then start the call again.');
+    launchUrl(Uri.parse('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'));
+  }
+  return ok;
 }
