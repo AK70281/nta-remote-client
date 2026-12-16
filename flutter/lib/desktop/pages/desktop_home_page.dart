@@ -506,14 +506,22 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           bind.mainIsProcessTrusted(prompt: true);
           watchIsProcessTrust = true;
         }, help: 'Help', link: translate("doc_mac_permission"));
-      } else if (!bind.mainIsCanInputMonitoring(prompt: false)) {
-        // NTA: a guided setup (live status, the exact settings pane, clearing a stale entry from
-        // an earlier build, restart) instead of a single prompt that macOS shows only once.
-        return buildInstallCard("Mac setup",
-            "Finish setting up this Mac so your keyboard works on remote computers.", "Set up",
-            () async {
-          await ntaShowMacSetup(context);
-          setState(() {});
+      } else if (ntaMacSetupPending()) {
+        // NTA: guided Mac setup. The card stays until every step is done AND the Viewer has
+        // restarted, because macOS only applies Input Monitoring to a freshly started app.
+        final restartOnly = bind.mainIsCanInputMonitoring(prompt: false);
+        return buildInstallCard(
+            "Mac setup",
+            restartOnly
+                ? "Almost done: restart NTA Remote Viewer so macOS applies the keyboard permission."
+                : "Finish setting up this Mac so your keyboard works on remote computers.",
+            restartOnly ? "Restart now" : "Set up", () async {
+          if (restartOnly) {
+            await ntaRelaunch();
+          } else {
+            await ntaShowMacSetup(context);
+            setState(() {});
+          }
         });
       } else if (!isOutgoingOnly &&
           !svcStopped.value &&

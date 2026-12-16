@@ -88,103 +88,117 @@ Future<String> ntaLookupPassword(String id) async {
   }
 }
 
-/// NTA: guided Mac setup for NTA Remote Viewer. Lists what the Viewer needs on this Mac with a live
-/// status, opens the exact System Settings pane for each, clears a stale permission entry left by an
-/// earlier build (an ad-hoc signed build is a new app to macOS), and relaunches the app, which Input
-/// Monitoring needs before it takes effect.
+/// NTA: whether the Mac setup card must still show: Input Monitoring is not allowed yet, or it
+/// was allowed while this run of the app was open (macOS applies it only after a restart).
+bool? _ntaInputMonitoringAtLaunch;
+bool ntaMacSetupPending() {
+  final now = bind.mainIsCanInputMonitoring(prompt: false);
+  _ntaInputMonitoringAtLaunch ??= now;
+  return !now || !_ntaInputMonitoringAtLaunch!;
+}
+
+/// NTA: guided Mac setup for NTA Remote Viewer, one step at a time, each ticked only when it is
+/// really done: 1 clear the entry an earlier build left (an ad-hoc signed build is a new app to
+/// macOS), 2 switch on Input Monitoring (checked live), 3 microphone for voice calls (optional),
+/// 4 restart, offered once 1 and 2 are done.
 Future<void> ntaShowMacSetup(BuildContext context) async {
   const bundleId = 'com.ntechassoc.remote.viewer';
-  Future<bool> micOk() async =>
-      (await osxCanRecordAudio()) == PermissionAuthorizeType.authorized;
+  const paneKeys = 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent';
+  const paneMic = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone';
+  Future<bool> micOk() async {
+    try {
+      return (await osxCanRecordAudio()) == PermissionAuthorizeType.authorized;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool cleared = false;
   bool keyboard = bind.mainIsCanInputMonitoring(prompt: false);
   bool mic = await micOk();
-  bool grantedThisRun = false;
+  bool micSkipped = false;
   Timer? poll;
   await showDialog(
     context: context,
-    barrierDismissible: true,
+    barrierDismissible: false,
     builder: (ctx) => StatefulBuilder(builder: (ctx, setState) {
       poll ??= Timer.periodic(const Duration(seconds: 1), (_) async {
         final k = bind.mainIsCanInputMonitoring(prompt: false);
         final m = await micOk();
         if (k != keyboard || m != mic) {
-          if (k && !keyboard) grantedThisRun = true;
           keyboard = k;
           mic = m;
           if (ctx.mounted) setState(() {});
         }
       });
-      Widget row(String title, String why, bool ok, List<Widget> actions) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(ok ? Icons.check_circle : Icons.radio_button_unchecked,
-                  color: ok ? Colors.green : Colors.orange, size: 22),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text(why, style: const TextStyle(fontSize: 12)),
-                if (!ok) Wrap(spacing: 8, runSpacing: 4, children: actions),
-              ])),
-            ]),
+      Widget step(int n, String title, String text, bool done, bool enabled, List<Widget> actions) => Opacity(
+            opacity: enabled || done ? 1 : 0.45,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                done
+                    ? const Icon(Icons.check_circle, color: Colors.green, size: 24)
+                    : CircleAvatar(radius: 12, child: Text('$n', style: const TextStyle(fontSize: 12))),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text(text, style: const TextStyle(fontSize: 12)),
+                  if (!done && enabled) Wrap(spacing: 8, children: actions),
+                ])),
+              ]),
+            ),
           );
+      final ready = cleared && keyboard;
       return AlertDialog(
         title: const Text('Set up NTA Remote Viewer on this Mac'),
         content: SizedBox(
-          width: 460,
+          width: 480,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            row(
-              '1. Input Monitoring',
-              'Lets your keyboard reach the remote computer (shortcuts, special keys). '
-                  'Switch on NTA-Remote-Viewer in the list. If it is already on and this stays orange, '
-                  'click "Clear old entry", then switch it on again.',
-              keyboard,
-              [
-                TextButton(
-                    onPressed: () {
-                      bind.mainIsCanInputMonitoring(prompt: true);
-                      launchUrl(Uri.parse(
-                          'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'));
-                    },
-                    child: const Text('Open settings')),
-                TextButton(
-                    onPressed: () async {
-                      await Process.run('tccutil', ['reset', 'ListenEvent', bundleId]);
-                      bind.mainIsCanInputMonitoring(prompt: true);
-                      launchUrl(Uri.parse(
-                          'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'));
-                    },
-                    child: const Text('Clear old entry')),
-              ],
-            ),
-            row(
-              '2. Microphone (optional)',
-              'Only for voice calls with the person at the remote computer.',
-              mic,
-              [
-                TextButton(
-                    onPressed: () async {
+            step(1, 'Clear old permission entries',
+                'Removes the keyboard and microphone entries an earlier build of the Viewer left behind.',
+                cleared, true, [
+              TextButton(
+                  onPressed: () async {
+                    for (final service in ['ListenEvent', 'Microphone']) {
+                      await Process.run('tccutil', ['reset', service, bundleId]);
+                    }
+                    keyboard = bind.mainIsCanInputMonitoring(prompt: false);
+                    mic = await micOk();
+                    setState(() => cleared = true);
+                  },
+                  child: const Text('Clear')),
+            ]),
+            step(2, 'Allow Input Monitoring',
+                'Click Open settings, switch on NTA-Remote-Viewer (add it with + if it is not listed), '
+                    'then come back here. This ticks by itself once macOS has allowed it.',
+                cleared && keyboard, cleared, [
+              TextButton(
+                  onPressed: () {
+                    bind.mainIsCanInputMonitoring(prompt: true);
+                    launchUrl(Uri.parse(paneKeys));
+                  },
+                  child: const Text('Open settings')),
+            ]),
+            step(3, 'Allow the microphone (optional)', 'Only needed for voice calls.', mic || micSkipped, cleared, [
+              TextButton(
+                  onPressed: () async {
+                    try {
                       await osxRequestAudio();
-                      launchUrl(Uri.parse(
-                          'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'));
-                    },
-                    child: const Text('Allow')),
-              ],
-            ),
-            if (grantedThisRun)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text('macOS applies Input Monitoring after the app restarts.',
-                    style: TextStyle(fontSize: 12)),
-              ),
+                    } catch (_) {}
+                    launchUrl(Uri.parse(paneMic));
+                  },
+                  child: const Text('Allow')),
+              TextButton(onPressed: () => setState(() => micSkipped = true), child: const Text('Skip')),
+            ]),
+            step(4, 'Restart NTA Remote Viewer', 'macOS applies the keyboard permission only after a restart.', false,
+                ready, [
+              ElevatedButton(onPressed: ntaRelaunch, child: const Text('Restart now')),
+            ]),
           ]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Close')),
-          if (keyboard || grantedThisRun)
-            ElevatedButton(
-                onPressed: ntaRelaunch,
-                child: const Text('Restart NTA Remote Viewer')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Finish later')),
         ],
       );
     }),
