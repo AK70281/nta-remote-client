@@ -786,7 +786,7 @@ class _GeneralState extends State<_General> {
   Widget audio(BuildContext context) {
     if (bind.isOutgoingOnly()) {
       // NTA: the Viewer chooses its microphone and speakers for voice calls.
-      return const NtaVoiceCallSettings();
+      return const Column(children: [NtaConnectionSettings(), NtaVoiceCallSettings()]);
     }
 
     builder(devices, currentDevice, setDevice) {

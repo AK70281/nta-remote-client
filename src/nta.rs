@@ -125,3 +125,11 @@ pub fn host_password_signed_msg(id: &str, password: &str, timestamp: &str) -> Ve
     msg
 }
 
+
+
+/// NTA: NTA Remote Viewer connects through the relay unless the computer's own "Always connect via
+/// relay" choice says otherwise, or the Viewer's setting "Try a direct connection first" is on.
+/// Relay connects instantly; trying direct first can take a few seconds before falling back.
+pub fn default_relay() -> bool {
+    VARIANT == Some("viewer") && config::LocalConfig::get_option("nta-direct-first") != "Y"
+}

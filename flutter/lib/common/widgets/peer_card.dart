@@ -10,6 +10,7 @@ import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
 import '../../common.dart';
+import '../../nta.dart';
 import '../../common/formatter/id_formatter.dart';
 import '../../models/peer_model.dart';
 import '../../models/platform_model.dart';
@@ -846,8 +847,10 @@ abstract class BasePeerCard extends StatelessWidget {
 
   @protected
   Future<bool> _isForceAlwaysRelay(String id) async {
-    return option2bool(kOptionForceAlwaysRelay,
-        (await bind.mainGetPeerOption(id: id, key: kOptionForceAlwaysRelay)));
+    // NTA: unset follows the Viewer's default (relay unless "Try a direct connection first").
+    final v = await bind.mainGetPeerOption(id: id, key: kOptionForceAlwaysRelay);
+    if (v.isEmpty) return ntaDefaultRelay();
+    return option2bool(kOptionForceAlwaysRelay, v);
   }
 
   @protected
@@ -862,7 +865,7 @@ abstract class BasePeerCard extends StatelessWidget {
         await bind.mainSetPeerOption(
             id: id,
             key: kOptionForceAlwaysRelay,
-            value: bool2option(kOptionForceAlwaysRelay, v));
+            value: v ? 'Y' : 'N'); // NTA: explicit either way, so it overrides the default
         showToast(translate('Successful'));
       },
       padding: menuPadding,

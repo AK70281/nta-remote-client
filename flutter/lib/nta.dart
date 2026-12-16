@@ -313,3 +313,40 @@ Future<bool> ntaEnsureMicrophone() async {
   }
   return ok;
 }
+
+
+/// NTA: the Viewer connects through the relay by default (instant); see `default_relay` in nta.rs.
+bool ntaDefaultRelay() =>
+    bind.isOutgoingOnly() && bind.mainGetLocalOption(key: 'nta-direct-first') != 'Y';
+
+/// NTA: Viewer setting for how connections are made.
+class NtaConnectionSettings extends StatefulWidget {
+  const NtaConnectionSettings({super.key});
+  @override
+  State<NtaConnectionSettings> createState() => _NtaConnectionSettingsState();
+}
+
+class _NtaConnectionSettingsState extends State<NtaConnectionSettings> {
+  bool direct = bind.mainGetLocalOption(key: 'nta-direct-first') == 'Y';
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Connections', style: Theme.of(context).textTheme.titleMedium),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        value: direct,
+        title: const Text('Try a direct connection first'),
+        subtitle: const Text(
+            'Off (default): connect through the NTA Remote relay, which is instant. On: try a direct or local '
+            'network connection first, which can be faster on the same network but takes a few seconds to set up. '
+            'A computer\'s own "Always connect via relay" choice in its menu overrides this.',
+            style: TextStyle(fontSize: 12)),
+        onChanged: (v) async {
+          await bind.mainSetLocalOption(key: 'nta-direct-first', value: v == true ? 'Y' : '');
+          setState(() => direct = v == true);
+        },
+      ),
+    ]).paddingSymmetric(horizontal: 20, vertical: 12);
+  }
+}

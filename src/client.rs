@@ -2998,9 +2998,14 @@ impl LoginConfigHandler {
         // Three scopes: what was decided about this PEER, what this CLIENT is set up as (proxy),
         // and what its TRANSPORT forces (ws). Only the first may be written back to the peer's
         // config — persisting the others would make a local setup a permanent peer property.
-        self.peer_relay =
-            config::option2bool("force-always-relay", &self.get_option("force-always-relay"))
-                || force_relay;
+        // NTA: an unset per-computer choice follows the Viewer's default (relay first).
+        let relay_choice = self.get_option("force-always-relay");
+        let peer_choice = if relay_choice.is_empty() {
+            crate::nta::default_relay()
+        } else {
+            config::option2bool("force-always-relay", &relay_choice)
+        };
+        self.peer_relay = peer_choice || force_relay;
         self.policy_relay = self.peer_relay || Config::is_proxy();
         self.force_relay = self.policy_relay || use_ws();
         if let Some((real_id, server, key)) = &self.other_server {

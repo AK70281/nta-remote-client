@@ -144,3 +144,10 @@ receives a binary must be able to get the corresponding source code. NTA meets t
   stored as local options `nta-voice-input` / `nta-audio-output`. `src/client/io_loop.rs` (start_voice_call) and
   `src/client.rs` (start_audio) use them, falling back to the system default. `main_get_sound_outputs` in
   `src/flutter_ffi.rs` lists output devices. On a Mac the Voice call button asks for the microphone first.
+
+## Viewer: relay by default; NTA arrow cursor
+- `src/client.rs` + `nta::default_relay()`: a computer with no "Always connect via relay" choice of its own connects
+  through the relay (instant) unless the Viewer setting "Try a direct connection first" (`nta-direct-first`) is on.
+  The per-computer menu now stores Y or N explicitly (`peer_card.dart`), so either choice overrides the default.
+- `flutter/lib/models/model.dart`: the default remote cursor is a red NTA arrow with the hotspot at the tip
+  (upstream: a blue dot with a centre hotspot).
