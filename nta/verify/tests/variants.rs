@@ -174,8 +174,8 @@ fn nta_variants() {
     assert_eq!(defaults.get("disable_audio"), "Y", "audio muted by default");
     assert_eq!(
         LocalConfig::get_flutter_option("peer-tab-visible"),
-        "[true,true,false,true,true]",
-        "LAN discovery tab hidden by default"
+        "[true,true,false,false,true]",
+        "LAN discovery and address book tabs hidden (fixed): the Viewer lists hosts only"
     );
     // The technician can still change both.
     assert!(!config::OVERWRITE_DISPLAY_SETTINGS

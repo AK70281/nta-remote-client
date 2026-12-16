@@ -12,13 +12,13 @@
     "enable-check-update": "N",
     "hide-server-settings": "Y",
     "hide-powered-by-me": "Y",
-    "allow-deep-link-server-settings": "N"
+    "allow-deep-link-server-settings": "N",
+    "peer-tab-visible": "[true,true,false,false,true]"
   },
   "default-settings": {
     "view-style": "adaptive",
     "disable-audio": "Y",
     "allow-websocket": "N",
-    "peer-tab-visible": "[true,true,false,true,true]",
     "peer-tab-index": "4"
   }
 }

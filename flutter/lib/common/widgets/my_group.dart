@@ -157,7 +157,10 @@ class _MyGroupState extends State<MyGroup> {
 
   Widget _buildLeftList() {
     return Obx(() {
-      final userItems = gFFI.groupModel.users.where((p0) {
+      // NTA: the Viewer lists host groups only, not people.
+      final userItems = bind.isOutgoingOnly()
+          ? <UserPayload>[]
+          : gFFI.groupModel.users.where((p0) {
         if (searchAccessibleItemNameText.isNotEmpty) {
           final search = searchAccessibleItemNameText.value.toLowerCase();
           return p0.name.toLowerCase().contains(search) ||
