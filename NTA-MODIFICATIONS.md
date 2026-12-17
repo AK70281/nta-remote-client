@@ -159,3 +159,8 @@ receives a binary must be able to get the corresponding source code. NTA meets t
   address-book actions are hidden in the Viewer.
 - "In session" chip on host cards from the manager's `nta_conns` (heartbeat connection count); the group list refreshes every 45 s.
 - macOS: clicking the Dock icon brings the main window to the front (`applicationShouldHandleReopen`).
+
+## Cursor stuck after a drag (Viewer)
+- `src/client/io_loop.rs`: when the host names a cursor shape (CursorId) this session never received, the Viewer asks
+  for it with Misc `request_cursor_data` (the host already answers it). Shapes sent before the session was ready (the
+  arrow at connect) were missing, so after a resize drag the ↔ stayed. The browser client does the same.

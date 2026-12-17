@@ -1882,6 +1882,17 @@ impl<T: InvokeUiSession> Remote<T> {
                     }
                 }
                 Some(message::Union::CursorId(id)) => {
+                    // NTA: a shape the host names but never delivered to this connection (sent
+                    // before the session was ready, e.g. the arrow at connect) would leave the
+                    // previous cursor stuck, such as a resize arrow after a drag. Ask for it.
+                    #[cfg(feature = "flutter")]
+                    if !self.handler.cursor_shapes.read().unwrap().contains_key(&id) {
+                        let mut misc = Misc::new();
+                        misc.set_request_cursor_data(id);
+                        let mut msg = Message::new();
+                        msg.set_misc(misc);
+                        allow_err!(peer.send(&msg).await);
+                    }
                     self.handler.set_cursor_id(id.to_string());
                 }
                 Some(message::Union::CursorPosition(cp)) => {
