@@ -195,6 +195,7 @@ class _PeerCardState extends State<_PeerCard>
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleSmall,
                         )),
+                        ntaSessionChip(peer.id), // NTA
                       ]).marginOnly(top: isPortrait ? 0 : 2),
                       Row(
                         children: [
@@ -378,6 +379,7 @@ class _PeerCardState extends State<_PeerCard>
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleSmall,
                         )),
+                        ntaSessionChip(peer.id), // NTA
                       ]).paddingSymmetric(vertical: 8)),
                       checkBoxOrActionMoreLandscape(peer, isTile: false),
                     ],
@@ -1361,7 +1363,15 @@ class MyGroupPeerCard extends BasePeerCard {
     // if (await bind.mainPeerHasPassword(id: peer.id)) {
     //   menuItems.add(_unrememberPasswordAction(peer.id));
     // }
-    if (gFFI.userModel.userName.isNotEmpty) {
+    // NTA: Favourites, not address books (the Viewer has none).
+    final List favs = (await bind.mainGetFav()).toList();
+    menuItems.add(MenuEntryDivider());
+    if (!favs.contains(peer.id)) {
+      menuItems.add(_addFavAction(peer.id));
+    } else {
+      menuItems.add(_rmFavAction(peer.id, () async {}));
+    }
+    if (gFFI.userModel.userName.isNotEmpty && !bind.isOutgoingOnly()) {
       menuItems.add(_addToAb(peer));
     }
     return menuItems;

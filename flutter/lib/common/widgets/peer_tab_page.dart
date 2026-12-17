@@ -433,8 +433,9 @@ class _PeerTabPageState extends State<PeerTabPage>
   Widget addSelectionToFav() {
     final model = Provider.of<PeerTabModel>(context);
     return Offstage(
-      offstage:
-          model.currentTab != PeerTabIndex.recent.index, // show based on recent
+      // NTA: also in the Groups tab (the Viewer's multi-select adds to Favourites).
+      offstage: model.currentTab != PeerTabIndex.recent.index &&
+          model.currentTab != PeerTabIndex.group.index,
       child: _hoverAction(
         context: context,
         toolTip: translate('Add to Favorites'),
@@ -462,7 +463,7 @@ class _PeerTabPageState extends State<PeerTabPage>
       addressbooks.remove(gFFI.abModel.currentName.value);
     }
     return Offstage(
-      offstage: !gFFI.userModel.isLogin || addressbooks.isEmpty,
+      offstage: !gFFI.userModel.isLogin || addressbooks.isEmpty || bind.isOutgoingOnly(), // NTA
       child: _hoverAction(
         context: context,
         toolTip: translate('Add to address book'),

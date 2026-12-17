@@ -350,3 +350,45 @@ class _NtaConnectionSettingsState extends State<NtaConnectionSettings> {
     ]).paddingSymmetric(horizontal: 20, vertical: 12);
   }
 }
+
+
+/// NTA: names and session state from NTA Remote, refreshed with the group list.
+/// `ntaNames`: host ID -> the name set in NTA Remote. `ntaInSession`: host IDs someone is connected to.
+final Map<String, String> ntaNames = {};
+final RxSet<String> ntaInSession = <String>{}.obs;
+Timer? _ntaGroupRefresh;
+
+/// Called after every group pull: keeps each host's local alias equal to its NTA Remote name, so
+/// Recent, Favourites, tabs and window titles all show it, and records which hosts are in a session.
+void ntaSyncFromGroup(List<dynamic> payloads, Future<void> Function() repull) {
+  final busy = <String>{};
+  for (final p in payloads) {
+    final id = p.id as String;
+    final name = (p.info['device_name'] ?? '').toString().trim();
+    if (name.isNotEmpty) {
+      ntaNames[id] = name;
+      if (bind.mainGetPeerOptionSync(id: id, key: 'alias') != name) {
+        bind.mainSetPeerAlias(id: id, alias: name);
+      }
+    }
+    final conns = p.info['nta_conns'];
+    if (conns is num && conns > 0) busy.add(id);
+  }
+  ntaInSession
+    ..clear()
+    ..addAll(busy);
+  // keep "in a session" current while the Viewer is open
+  _ntaGroupRefresh ??= Timer.periodic(const Duration(seconds: 45), (_) => repull());
+}
+
+/// NTA: "In session" chip for a host card.
+Widget ntaSessionChip(String id) => Obx(() => ntaInSession.contains(id)
+    ? Tooltip(
+        message: 'Someone is connected to this computer with NTA Remote',
+        child: Container(
+          margin: const EdgeInsets.only(left: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+          decoration: BoxDecoration(color: const Color(0xFFB50937), borderRadius: BorderRadius.circular(8)),
+          child: const Text('In session', style: TextStyle(color: Colors.white, fontSize: 10)),
+        ))
+    : const SizedBox.shrink());

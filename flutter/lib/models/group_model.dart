@@ -5,11 +5,13 @@ import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:flutter_hbb/nta.dart';
 import 'package:get/get.dart';
 import 'dart:convert';
 import '../utils/http_service.dart' as http;
 
 class GroupModel {
+  final List<PeerPayload> _ntaLastPayloads = []; // NTA: last pull, for names and sessions
   final RxBool groupLoading = false.obs;
   final RxString groupLoadError = "".obs;
   final RxList<DeviceGroupPayload> deviceGroups = RxList.empty(growable: true);
@@ -97,6 +99,7 @@ class GroupModel {
         .map((e) => e.online = true)
         .toList();
     groupLoadError.value = '';
+    ntaSyncFromGroup(_ntaLastPayloads, () => pull(force: false, quiet: true)); // NTA
     _callbackPeerUpdate();
   }
 
@@ -222,6 +225,7 @@ class GroupModel {
   }
 
   Future<bool> _getPeers(List<Peer> tmpPeers) async {
+    _ntaLastPayloads.clear(); // NTA
     try {
       final api = "${await bind.mainGetApiServer()}/api/peers";
       var uri0 = Uri.parse(api);
@@ -260,6 +264,7 @@ class GroupModel {
             if (data is List) {
               for (final p in data) {
                 final peerPayload = PeerPayload.fromJson(p);
+                _ntaLastPayloads.add(peerPayload); // NTA
                 final peer = PeerPayload.toPeer(peerPayload);
                 int index = tmpPeers.indexWhere((e) => e.id == peer.id);
                 if (index < 0) {

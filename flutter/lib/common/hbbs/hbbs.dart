@@ -99,6 +99,7 @@ class PeerPayload {
       "username": p.info['username'] ?? '',
       "platform": _platform(p.info['os']),
       "hostname": p.info['device_name'],
+      "alias": p.info['device_name'] ?? '', // NTA: the name set in NTA Remote
       "device_group_name": p.device_group_name,
       "note": p.note,
     });

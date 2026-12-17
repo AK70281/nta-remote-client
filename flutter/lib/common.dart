@@ -3347,6 +3347,8 @@ Widget buildErrorBanner(BuildContext context,
 }
 
 String getDesktopTabLabel(String peerId, String alias) {
+  // NTA: "<ID>@<name in NTA Remote>" in tabs and window titles.
+  if (bind.isOutgoingOnly() && alias.isNotEmpty) return '$peerId@$alias';
   String label = alias.isEmpty ? peerId : alias;
   try {
     String peer = bind.mainGetPeerSync(id: peerId);

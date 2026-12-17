@@ -17,6 +17,18 @@ class AppDelegate: FlutterAppDelegate {
         return true
     }
     
+    // NTA: clicking the Dock icon brings the main window (the host list) to the front, even when a
+    // remote session window is in front of it.
+    override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let main = NSApp.windows.first(where: { $0 is MainFlutterWindow }), main.isVisible || main.isMiniaturized {
+            if main.isMiniaturized { main.deminiaturize(nil) }
+            main.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return false
+        }
+        return true
+    }
+
     override func applicationDidFinishLaunching(_ aNotification: Notification) {
         launched = true;
         NSApplication.shared.activate(ignoringOtherApps: true);

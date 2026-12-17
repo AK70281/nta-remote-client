@@ -151,3 +151,11 @@ receives a binary must be able to get the corresponding source code. NTA meets t
   The per-computer menu now stores Y or N explicitly (`peer_card.dart`), so either choice overrides the default.
 - `flutter/lib/models/model.dart`: the default remote cursor is a red NTA arrow with the hotspot at the tip
   (upstream: a blue dot with a centre hotspot).
+
+## Viewer QA (build 31 review)
+- Names: after each group pull (`ntaSyncFromGroup`, `group_model.dart`), every host's local alias is set to its NTA
+  Remote name, so Recent, Favourites, tabs and window titles show it. Tabs/titles read "<ID>@<name>" (`getDesktopTabLabel`).
+- Favourites: the Groups tab menu has Add to / Remove from Favourites; multi-select adds to Favourites (Recent and Groups);
+  address-book actions are hidden in the Viewer.
+- "In session" chip on host cards from the manager's `nta_conns` (heartbeat connection count); the group list refreshes every 45 s.
+- macOS: clicking the Dock icon brings the main window to the front (`applicationShouldHandleReopen`).
