@@ -164,3 +164,9 @@ receives a binary must be able to get the corresponding source code. NTA meets t
 - `src/client/io_loop.rs`: when the host names a cursor shape (CursorId) this session never received, the Viewer asks
   for it with Misc `request_cursor_data` (the host already answers it). Shapes sent before the session was ready (the
   arrow at connect) were missing, so after a resize drag the ↔ stayed. The browser client does the same.
+
+## Viewer layout (no side panel)
+- `desktop_home_page.dart`: the Viewer has no left panel. `connection_page.dart` shows `NtaViewerBrand` (logo image, "NTA
+  Remote Connect", "Build number: N" from `main_get_nta_build`) on the left and the ID box with Connect on the right,
+  with `NtaSettingsGear` below it. On a Mac the setup steps open as a pop-up at launch when something still needs
+  allowing, and from Settings → General → Connections → Mac setup.

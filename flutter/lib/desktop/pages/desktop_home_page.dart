@@ -61,12 +61,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget build(BuildContext context) {
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
+    final isOutgoingOnly = bind.isOutgoingOnly();
     return _buildBlock(
         child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        buildLeftPane(context),
-        if (!isIncomingOnly) const VerticalDivider(width: 1),
+        // NTA Viewer: no side panel; the logo and settings live in the connection page header.
+        if (!isOutgoingOnly) buildLeftPane(context),
+        if (!isIncomingOnly && !isOutgoingOnly) const VerticalDivider(width: 1),
         if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
       ],
     ));
@@ -730,6 +732,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
+    // NTA Viewer on a Mac: the setup steps open as a pop-up when something still needs allowing.
+    if (isMacOS && bind.isOutgoingOnly()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ntaMacSetupPending()) ntaShowMacSetup(context);
+      });
+    }
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();

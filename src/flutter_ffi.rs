@@ -996,6 +996,11 @@ pub fn main_get_sound_inputs() -> Vec<String> {
     vec![String::from("")]
 }
 
+/// NTA: this app's NTA build number (GitHub run), shown in the Viewer header.
+pub fn main_get_nta_build() -> SyncReturn<String> {
+    SyncReturn(crate::nta::build_number().to_owned())
+}
+
 /// NTA: speaker / headphone devices, for the Viewer's voice-call settings.
 pub fn main_get_sound_outputs() -> Vec<String> {
     #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "linux")))]

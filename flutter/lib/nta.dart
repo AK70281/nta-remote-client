@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:get/get.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/utils/http_service.dart' as http;
@@ -347,6 +348,12 @@ class _NtaConnectionSettingsState extends State<NtaConnectionSettings> {
           setState(() => direct = v == true);
         },
       ),
+      if (Platform.isMacOS)
+        TextButton.icon(
+          onPressed: () => ntaShowMacSetup(context),
+          icon: const Icon(Icons.verified_user_outlined, size: 18),
+          label: const Text('Mac setup (keyboard and microphone permissions)'),
+        ),
     ]).paddingSymmetric(horizontal: 20, vertical: 12);
   }
 }
@@ -392,3 +399,49 @@ Widget ntaSessionChip(String id) => Obx(() => ntaInSession.contains(id)
           child: const Text('In session', style: TextStyle(color: Colors.white, fontSize: 10)),
         ))
     : const SizedBox.shrink());
+
+
+/// NTA Viewer header, left side: the NTA logo (with "National Technology Associates" in the image),
+/// the app name and the build number.
+class NtaViewerBrand extends StatelessWidget {
+  const NtaViewerBrand({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.7);
+    return Padding(
+      padding: const EdgeInsets.only(left: 8, top: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(width: 210, child: Align(alignment: Alignment.centerLeft, child: loadLogo())),
+        const SizedBox(height: 10),
+        const Text('NTA Remote Connect',
+            style: TextStyle(color: Color(0xFFB50937), fontWeight: FontWeight.w600, fontSize: 15))
+            .marginOnly(left: 12),
+        Text('Build number: ${bind.mainGetNtaBuild()}', style: TextStyle(fontSize: 12, color: muted))
+            .marginOnly(left: 12, top: 2),
+      ]),
+    );
+  }
+}
+
+/// NTA Viewer header: the settings gear under Connect.
+class NtaSettingsGear extends StatelessWidget {
+  const NtaSettingsGear({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Settings',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () {
+          if (DesktopSettingPage.tabKeys.isNotEmpty) {
+            DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Icon(Icons.settings, size: 22, color: Theme.of(context).textTheme.titleLarge?.color?.withOpacity(0.6)),
+        ),
+      ),
+    );
+  }
+}

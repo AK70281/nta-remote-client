@@ -15,6 +15,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 
 import '../../common.dart';
+import '../../nta.dart';
 import '../../common/formatter/id_formatter.dart';
 import '../../common/widgets/peer_tab_page.dart';
 import '../../common/widgets/autocomplete.dart';
@@ -309,11 +310,29 @@ class _ConnectionPageState extends State<ConnectionPage>
         Expanded(
             child: Column(
           children: [
-            Row(
-              children: [
-                Flexible(child: _buildRemoteIDTextField(context)),
-              ],
-            ).marginOnly(top: 22),
+            // NTA Viewer: logo, name and build on the left; the ID box with Connect on the
+            // right and the settings gear below it (no side panel).
+            if (isOutgoingOnly)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const NtaViewerBrand(),
+                  const Spacer(),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      _buildRemoteIDTextField(context),
+                      const NtaSettingsGear().marginOnly(right: 20),
+                    ],
+                  ),
+                ],
+              ).marginOnly(top: 12)
+            else
+              Row(
+                children: [
+                  Flexible(child: _buildRemoteIDTextField(context)),
+                ],
+              ).marginOnly(top: 22),
             SizedBox(height: 12),
             Divider().paddingOnly(right: 12),
             Expanded(child: PeerTabPage()),
