@@ -14,7 +14,7 @@ on:
         default: nta-b24
       new:
         type: string
-        default: nta-b31
+        default: nta-b36
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
         shell: pwsh
         env:
           OLD: ${{ inputs.old || 'nta-b24' }}
-          NEW: ${{ inputs.new || 'nta-b31' }}
+          NEW: ${{ inputs.new || 'nta-b36' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
