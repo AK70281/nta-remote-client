@@ -3347,8 +3347,17 @@ Widget buildErrorBanner(BuildContext context,
 }
 
 String getDesktopTabLabel(String peerId, String alias) {
-  // NTA: tabs and window titles show the name set in NTA Remote, nothing else.
-  if (bind.isOutgoingOnly() && alias.isNotEmpty) return alias;
+  // NTA: tabs and window titles show the name set in NTA Remote, nothing else. A computer not in
+  // NTA Remote (e.g. a Quick Support session) shows its computer name, or its ID if that is unknown.
+  if (bind.isOutgoingOnly()) {
+    if (alias.isNotEmpty) return alias;
+    try {
+      final config = jsonDecode(bind.mainGetPeerSync(id: peerId));
+      final hostname = config['info']['hostname'];
+      if (hostname is String && hostname.isNotEmpty) return hostname.toUpperCase();
+    } catch (_) {}
+    return formatID(peerId);
+  }
   String label = alias.isEmpty ? peerId : alias;
   try {
     String peer = bind.mainGetPeerSync(id: peerId);

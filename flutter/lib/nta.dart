@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
+import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:get/get.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -495,4 +496,27 @@ void ntaFillFromGroup(List<Peer> peers) {
     if (p.hostname.isEmpty) p.hostname = g.hostname;
     if (p.username.isEmpty) p.username = g.username;
   }
+}
+
+
+/// NTA: when a session starts, ask NTA Remote for the computer's name, store it as the alias and
+/// retitle the session tab / window, so they show the name even for a computer opened by ID or
+/// from Recent before the group list loaded.
+Future<void> ntaApplyName(String id) async {
+  if (!bind.isOutgoingOnly()) return;
+  if (bind.mainGetLocalOption(key: 'access_token').isEmpty) return;
+  try {
+    final api = await bind.mainGetApiServer();
+    final resp = await http
+        .get(Uri.parse('$api/api/nta/peer-name').replace(queryParameters: {'id': id}), headers: getHttpHeaders())
+        .timeout(const Duration(seconds: 6));
+    if (resp.statusCode != 200) return;
+    final name = (jsonDecode(resp.body)['name'] ?? '').toString().trim();
+    if (name.isEmpty) return;
+    if (bind.mainGetPeerOptionSync(id: id, key: 'alias') != name) {
+      await bind.mainSetPeerAlias(id: id, alias: name);
+    }
+    final label = PeerStringOption.find(id, 'tabLabel');
+    if (label.value != name) label.value = name;
+  } catch (_) {}
 }
