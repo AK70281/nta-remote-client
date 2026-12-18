@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/models/model.dart';
+import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:get/get.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -385,6 +387,11 @@ void ntaSyncFromGroup(List<dynamic> payloads, Future<void> Function() repull) {
     ..clear()
     ..addAll(busy);
   // keep "in a session" current while the Viewer is open
+  if (_ntaGroupRefresh == null) {
+    // first group list: refresh Recent and Favourites so they pick up names, OS and users
+    bind.mainLoadRecentPeers();
+    bind.mainLoadFavPeers();
+  }
   _ntaGroupRefresh ??= Timer.periodic(const Duration(seconds: 45), (_) => repull());
 }
 
@@ -407,23 +414,30 @@ class NtaViewerBrand extends StatelessWidget {
   const NtaViewerBrand({super.key});
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.7);
+    final muted = Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.65);
+    // Left edge lines up with the host list below (20 px); text sits under the logo's left edge.
     return Padding(
-      padding: const EdgeInsets.only(left: 8, top: 6),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SizedBox(width: 210, child: Align(alignment: Alignment.centerLeft, child: loadLogo())),
-        const SizedBox(height: 10),
-        const Text('NTA Remote Connect',
-            style: TextStyle(color: Color(0xFFB50937), fontWeight: FontWeight.w600, fontSize: 15))
-            .marginOnly(left: 12),
-        Text('Build number: ${bind.mainGetNtaBuild()}', style: TextStyle(fontSize: 12, color: muted))
-            .marginOnly(left: 12, top: 2),
-      ]),
+      padding: const EdgeInsets.only(left: 20, right: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Image.asset(
+              Theme.of(context).brightness == Brightness.dark ? 'assets/logo_dark.png' : 'assets/logo_light.png',
+              height: 64, fit: BoxFit.contain, alignment: Alignment.centerLeft,
+              errorBuilder: (_, __, ___) => Image.asset('assets/logo.png', height: 64)),
+          const SizedBox(height: 12),
+          const Text('NTA Remote Connect',
+              style: TextStyle(color: Color(0xFFD0144A), fontWeight: FontWeight.w600, fontSize: 17, height: 1.2)),
+          const SizedBox(height: 4),
+          Text('Build number: ${bind.mainGetNtaBuild()}', style: TextStyle(fontSize: 12.5, color: muted, height: 1.2)),
+        ],
+      ),
     );
   }
 }
 
-/// NTA Viewer header: the settings gear under Connect.
+/// NTA Viewer header: the settings gear on the Connect row.
 class NtaSettingsGear extends StatelessWidget {
   const NtaSettingsGear({super.key});
   @override
@@ -443,5 +457,42 @@ class NtaSettingsGear extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+
+/// NTA: collapsed groups in the Viewer's Groups list, remembered between launches.
+final RxList<String> ntaCollapsedGroups = (() {
+  try {
+    final v = bind.mainGetLocalOption(key: 'nta-collapsed-groups');
+    return v.isEmpty ? <String>[] : List<String>.from(jsonDecode(v) as List);
+  } catch (_) {
+    return <String>[];
+  }
+})()
+    .obs;
+
+void ntaToggleGroup(String name) {
+  if (ntaCollapsedGroups.contains(name)) {
+    ntaCollapsedGroups.remove(name);
+  } else {
+    ntaCollapsedGroups.add(name);
+  }
+  bind.mainSetLocalOption(key: 'nta-collapsed-groups', value: jsonEncode(ntaCollapsedGroups.toList()));
+}
+
+
+/// NTA: complete locally stored peers (Recent, Favourites) with what NTA Remote's group list knows.
+void ntaFillFromGroup(List<Peer> peers) {
+  if (!bind.isOutgoingOnly()) return;
+  final byId = {for (final p in gFFI.groupModel.peers) p.id: p};
+  for (final p in peers) {
+    final g = byId[p.id];
+    final name = ntaNames[p.id] ?? g?.alias ?? '';
+    if (name.isNotEmpty) p.alias = name;
+    if (g == null) continue;
+    if (p.platform.isEmpty) p.platform = g.platform;
+    if (p.hostname.isEmpty) p.hostname = g.hostname;
+    if (p.username.isEmpty) p.username = g.username;
   }
 }

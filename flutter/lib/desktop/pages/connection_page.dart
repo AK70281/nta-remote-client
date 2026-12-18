@@ -314,19 +314,13 @@ class _ConnectionPageState extends State<ConnectionPage>
             // right and the settings gear below it (no side panel).
             if (isOutgoingOnly)
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const NtaViewerBrand(),
                   const Spacer(),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      _buildRemoteIDTextField(context),
-                      const NtaSettingsGear().marginOnly(right: 20),
-                    ],
-                  ),
+                  _buildRemoteIDTextField(context),
                 ],
-              ).marginOnly(top: 12)
+              ).marginOnly(top: 16, bottom: 4)
             else
               Row(
                 children: [
@@ -675,6 +669,11 @@ class _ConnectionPageState extends State<ConnectionPage>
                     ),
                   ),
                 ),
+                // NTA Viewer: settings gear on the Connect row, inside the card.
+                if (bind.isOutgoingOnly()) ...[
+                  const SizedBox(width: 8),
+                  const NtaSettingsGear(),
+                ],
               ]),
             ),
           ],

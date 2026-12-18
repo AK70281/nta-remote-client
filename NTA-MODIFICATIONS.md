@@ -184,3 +184,10 @@ receives a binary must be able to get the corresponding source code. NTA meets t
 - `nta/setup` Install step: waits up to 6 minutes for the installed program instead of stopping when the setup
   process exits; Windows can hold an unsigned installer for a while (SmartScreen/Defender), which reported a failure
   that Retry then cleared.
+
+## QA build 36
+- Host cursor (`get_cursor`): when Windows is not drawing the cursor (no mouse plugged in: CURSOR_SUPPRESSED, handle
+  stuck on the last shape), report the standard arrow so viewers return to a normal pointer.
+- Viewer header: brand block vertically centred with the ID card, aligned with the host list; gear on the Connect row.
+- Groups list: groups with subgroups collapse / expand (chevron), remembered in `nta-collapsed-groups`.
+- Recent / Favourites: filled from NTA Remote's group list (name, OS, user) — `ntaFillFromGroup` in `peer_model.dart`.

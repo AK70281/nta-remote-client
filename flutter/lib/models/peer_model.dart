@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter_hbb/nta.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'platform_model.dart';
@@ -253,6 +254,9 @@ class Peers extends ChangeNotifier {
     } else {
       peers = _decodePeers(evt['peers']);
     }
+    // NTA: Recent and Favourites only know what this Viewer stored for a computer (nothing, for
+    // a host never connected to). Fill the name, OS and user from NTA Remote's group list.
+    ntaFillFromGroup(peers);
 
     restPeerIds = [];
     if (evt['ids'] != null) {

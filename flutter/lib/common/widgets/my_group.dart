@@ -11,6 +11,7 @@ import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
 
 import '../../common.dart';
+import '../../nta.dart';
 
 class MyGroup extends StatefulWidget {
   final EdgeInsets? menuPadding;
@@ -175,14 +176,21 @@ class _MyGroupState extends State<MyGroup> {
         final dn = u.displayNameOrName;
         displayNameCount[dn] = (displayNameCount[dn] ?? 0) + 1;
       }
-      final deviceGroupItems = gFFI.groupModel.deviceGroups.where((p0) {
+      final collapsed = ntaCollapsedGroups.toSet(); // NTA: read inside Obx so toggles rebuild
+      final allGroups = gFFI.groupModel.deviceGroups.toList();
+      final deviceGroupItems = allGroups.where((p0) {
         if (searchAccessibleItemNameText.isNotEmpty) {
           return p0.name
               .toLowerCase()
               .contains(searchAccessibleItemNameText.value.toLowerCase());
         }
-        return true;
+        // NTA: hide groups inside a collapsed parent.
+        return !collapsed.any((c) => p0.name.startsWith('$c / '));
       }).toList();
+      _ntaParents = {
+        for (final g in allGroups)
+          if (allGroups.any((o) => o.name.startsWith('${g.name} / '))) g.name
+      };
       listView(bool isPortrait) => ListView.builder(
           shrinkWrap: isPortrait,
           itemCount: deviceGroupItems.length + userItems.length,
@@ -273,8 +281,11 @@ class _MyGroupState extends State<MyGroup> {
     )).marginSymmetric(horizontal: 12).marginOnly(bottom: 6);
   }
 
+  Set<String> _ntaParents = {}; // NTA: groups that have subgroups
+
   Widget _buildDeviceGroupItem(DeviceGroupPayload deviceGroup) {
     final name = deviceGroup.name;
+    final isParent = _ntaParents.contains(name);
     // NTA: NTA Remote sends nested groups as paths ("STN / GVR"), sorted so parents come first.
     // Show them as a tree: indented by depth, with only the group's own name.
     final parts = name.split(' / ');
@@ -303,6 +314,20 @@ class _MyGroupState extends State<MyGroup> {
             child: Row(
               children: [
                 SizedBox(width: 14.0 * depth),
+                // NTA: collapse / expand a group with subgroups.
+                SizedBox(
+                  width: 18,
+                  child: isParent
+                      ? InkWell(
+                          onTap: () => ntaToggleGroup(name),
+                          child: Icon(
+                              ntaCollapsedGroups.contains(name)
+                                  ? Icons.chevron_right
+                                  : Icons.expand_more,
+                              size: 18),
+                        )
+                      : null,
+                ),
                 Container(
                   width: 20,
                   height: 20,

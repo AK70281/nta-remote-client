@@ -211,15 +211,19 @@ pub fn get_cursor() -> ResultType<Option<u64>> {
         if crate::portable_service::client::get_cursor_info(&mut ci) == FALSE {
             return Err(io::Error::last_os_error().into());
         }
-        // NTA: on a PC with no mouse plugged in, Windows suppresses the cursor
-        // (CURSOR_SUPPRESSED = 0x2, not CURSOR_SHOWING). Upstream then reported "no cursor", so
-        // remote viewers kept the last shape they had (a resize arrow stuck after a drag). Keep
-        // reporting the shape Windows has, so viewers follow it.
-        const CURSOR_SUPPRESSED: u32 = 0x0000_0002;
-        if ci.flags & CURSOR_SHOWING == 0 && (ci.flags & CURSOR_SUPPRESSED == 0 || ci.hCursor.is_null()) {
+        if ci.flags & CURSOR_SHOWING != 0 && !ci.hCursor.is_null() {
+            return Ok(Some(ci.hCursor as _));
+        }
+        // NTA: Windows is not drawing the cursor. On a PC with no mouse plugged in it is suppressed
+        // (CURSOR_SUPPRESSED) and its handle stays on the last shape, e.g. a resize arrow after a
+        // drag; upstream then reported nothing and viewers kept that shape. Report the standard
+        // arrow instead, so viewers return to a normal pointer. The host also turns suppression off
+        // (EnableCursorSuppression = 0, after the next sign-in), which restores real shapes.
+        let arrow = winapi::um::winuser::LoadCursorW(std::ptr::null_mut(), winapi::um::winuser::IDC_ARROW);
+        if arrow.is_null() {
             Ok(None)
         } else {
-            Ok(Some(ci.hCursor as _))
+            Ok(Some(arrow as _))
         }
     }
 }
