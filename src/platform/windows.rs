@@ -211,7 +211,12 @@ pub fn get_cursor() -> ResultType<Option<u64>> {
         if crate::portable_service::client::get_cursor_info(&mut ci) == FALSE {
             return Err(io::Error::last_os_error().into());
         }
-        if ci.flags & CURSOR_SHOWING == 0 {
+        // NTA: on a PC with no mouse plugged in, Windows suppresses the cursor
+        // (CURSOR_SUPPRESSED = 0x2, not CURSOR_SHOWING). Upstream then reported "no cursor", so
+        // remote viewers kept the last shape they had (a resize arrow stuck after a drag). Keep
+        // reporting the shape Windows has, so viewers follow it.
+        const CURSOR_SUPPRESSED: u32 = 0x0000_0002;
+        if ci.flags & CURSOR_SHOWING == 0 && (ci.flags & CURSOR_SUPPRESSED == 0 || ci.hCursor.is_null()) {
             Ok(None)
         } else {
             Ok(Some(ci.hCursor as _))
@@ -5114,5 +5119,22 @@ ProcessId=10136
             arg,
         );
         assert_eq!(pids.len(), 0);
+    }
+}
+
+
+/// NTA Remote Host: turn off Windows' cursor suppression (HKLM ...\Policies\System
+/// EnableCursorSuppression = 0) so the pointer is drawn and tracked on PCs with no mouse plugged in.
+/// Takes effect after the next sign-in or restart. Errors are ignored (needs SYSTEM / admin).
+pub fn nta_disable_cursor_suppression() {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    if let Ok((key, _)) = hklm.create_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System") {
+        let current: Result<u32, _> = key.get_value("EnableCursorSuppression");
+        if current.ok() != Some(0) {
+            match key.set_value("EnableCursorSuppression", &0u32) {
+                Ok(_) => log::info!("NTA: turned off cursor suppression (applies after sign-in or restart)"),
+                Err(e) => log::warn!("NTA: could not turn off cursor suppression: {e}"),
+            }
+        }
     }
 }

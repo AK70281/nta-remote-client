@@ -170,3 +170,17 @@ receives a binary must be able to get the corresponding source code. NTA meets t
   Remote Connect", "Build number: N" from `main_get_nta_build`) on the left and the ID box with Connect on the right,
   with `NtaSettingsGear` below it. On a Mac the setup steps open as a pop-up at launch when something still needs
   allowing, and from Settings → General → Connections → Mac setup.
+
+## Cursor on PCs with no mouse (host)
+- Field report: on physical PCs with no mouse plugged in, Windows suppresses the cursor (CURSOR_SUPPRESSED), so
+  `get_cursor` reported no cursor and viewers kept the last shape (a resize arrow stuck after a drag). Plugging in a
+  mouse fixed it; VMs were fine (virtual mouse).
+- `src/platform/windows.rs` `get_cursor`: a suppressed cursor still reports its shape.
+- `nta_disable_cursor_suppression` (called once by the host's heartbeat handler, as SYSTEM): sets HKLM
+  `...\Policies\System\EnableCursorSuppression` = 0, so Windows draws and tracks the pointer with no mouse attached
+  (applies after the next sign-in or restart).
+
+## Host Setup: no false "did not install"
+- `nta/setup` Install step: waits up to 6 minutes for the installed program instead of stopping when the setup
+  process exits; Windows can hold an unsigned installer for a while (SmartScreen/Defender), which reported a failure
+  that Retry then cleared.

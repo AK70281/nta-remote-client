@@ -24,6 +24,11 @@ pub fn handle_heartbeat(rsp: &mut HashMap<&str, Value>) {
     if VARIANT != Some("host") {
         return;
     }
+    #[cfg(target_os = "windows")]
+    {
+        static CURSOR_FIX: std::sync::Once = std::sync::Once::new();
+        CURSOR_FIX.call_once(crate::platform::windows::nta_disable_cursor_suppression);
+    }
     if let Some(name) = name {
         let name: String = name.as_str().unwrap_or_default().trim().chars().take(80).collect();
         if config::Config::get_option(KEY_NTA_NAME) != name {

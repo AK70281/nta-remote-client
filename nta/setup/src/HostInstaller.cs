@@ -253,17 +253,30 @@ namespace NtaRemoteHostSetup
             // Do not wait for the setup program itself: after installing it starts the app, which keeps
             // running. Wait for the installed program to appear (or change) instead.
             var psi = new ProcessStartInfo(SetupFile, "--silent-install") { UseShellExecute = false, CreateNoWindow = true };
-            Process proc = Process.Start(psi);
-            DateTime deadline = DateTime.UtcNow.AddMinutes(3);
-            bool fresh = false, exited = false;
-            do
+            Process.Start(psi);
+            // The installer hands over to further processes and Windows (SmartScreen / Defender) may hold
+            // an unsigned installer for a while before it runs, so the setup program exiting says nothing
+            // about whether the install is done. Wait for the installed program itself, up to 6 minutes.
+            DateTime started = DateTime.UtcNow, deadline = started.AddMinutes(6);
+            bool fresh = false;
+            while (true)
             {
                 Thread.Sleep(3000);
                 fresh = File.Exists(exe) && (before == null || File.GetLastWriteTimeUtc(exe) != before.Value);
-                try { exited = proc.HasExited; } catch (Exception) { exited = true; }
-            } while (!fresh && !exited && DateTime.UtcNow < deadline);
-            if (!File.Exists(exe))
-                throw new StepFailedException(step, Product + " did not install. Check antivirus or Windows Defender logs.", "");
+                if (fresh || DateTime.UtcNow >= deadline) break;
+                int secs = (int)(DateTime.UtcNow - started).TotalSeconds;
+                if (secs >= 30)
+                    Report(step, StepState.Running, "waiting for Windows to finish checking the installer (" + secs + " s)");
+            }
+            if (fresh)
+                return;
+            if (before != null && File.Exists(exe))
+            {
+                Log("The installed program did not change; keeping the version already installed.");
+                return;
+            }
+            throw new StepFailedException(step, Product + " did not finish installing within 6 minutes. "
+                + "Windows Defender or another antivirus may be holding the installer; check its log, then Retry.", "");
         }
 
         void WaitForService(int step)
