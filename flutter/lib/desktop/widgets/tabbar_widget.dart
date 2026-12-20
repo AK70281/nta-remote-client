@@ -7,6 +7,7 @@ import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide TabBarTheme;
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/remote_page.dart';
 import 'package:flutter_hbb/desktop/pages/view_camera_page.dart';
@@ -281,7 +282,19 @@ class DesktopTab extends StatefulWidget {
 
   static RxString tablabelGetter(String peerId) {
     final alias = bind.mainGetPeerOptionSync(id: peerId, key: 'alias');
-    return RxString(getDesktopTabLabel(peerId, alias));
+    final label = getDesktopTabLabel(peerId, alias);
+    if (bind.isOutgoingOnly()) {
+      // NTA: one shared label per computer, so the name looked up from NTA Remote when the session
+      // starts (ntaApplyName) retitles the tab that is already showing.
+      final key = PeerStringOption.tag(peerId, 'tabLabel');
+      if (!Get.isRegistered<RxString>(tag: key)) {
+        Get.put<RxString>(RxString(label), tag: key);
+      } else if (alias.isNotEmpty) {
+        Get.find<RxString>(tag: key).value = label;
+      }
+      return Get.find<RxString>(tag: key);
+    }
+    return RxString(label);
   }
 
   @override
@@ -330,7 +343,19 @@ class _DesktopTabState extends State<DesktopTab>
 
   static RxString tablabelGetter(String peerId) {
     final alias = bind.mainGetPeerOptionSync(id: peerId, key: 'alias');
-    return RxString(getDesktopTabLabel(peerId, alias));
+    final label = getDesktopTabLabel(peerId, alias);
+    if (bind.isOutgoingOnly()) {
+      // NTA: one shared label per computer, so the name looked up from NTA Remote when the session
+      // starts (ntaApplyName) retitles the tab that is already showing.
+      final key = PeerStringOption.tag(peerId, 'tabLabel');
+      if (!Get.isRegistered<RxString>(tag: key)) {
+        Get.put<RxString>(RxString(label), tag: key);
+      } else if (alias.isNotEmpty) {
+        Get.find<RxString>(tag: key).value = label;
+      }
+      return Get.find<RxString>(tag: key);
+    }
+    return RxString(label);
   }
 
   @override

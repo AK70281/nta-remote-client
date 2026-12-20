@@ -203,6 +203,7 @@ namespace NtaRemoteHostSetup
                     // its device key. Store the name and wait (the server waits up to 25 s per call) until
                     // NTA Remote has the password.
                     var body = new Dictionary<string, object> { { "id", Id }, { "name", computerName } };
+                    string why = "", reason = "";
                     for (int attempt = 0; attempt < 8; attempt++)
                     {
                         var fin = api.Call("POST", "/enrol/finish", Link.Token, body);
@@ -211,8 +212,14 @@ namespace NtaRemoteHostSetup
                         object stored;
                         if (fin.TryGetValue("password_stored", out stored) && stored is bool && (bool)stored)
                             return StepState.Done;
+                        // NTA Remote says why (e.g. the ID server is not reached: blocked ports).
+                        why = Api.Str(fin, "detail");
+                        reason = Api.Str(fin, "reason");
+                        if ((reason == "id_server" || reason == "identity") && attempt >= 2) break;
                         Report(step, StepState.Running, "waiting for " + Product + " to send it");
                     }
+                    if (why.Length > 0)
+                        throw new StepFailedException(step, why, "");
                     throw new StepFailedException(step, Product + " has not sent its unattended password to NTA Remote yet. "
                         + "Check that this computer can reach " + api.Server + ", then Retry.", "");
                 }

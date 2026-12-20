@@ -1634,6 +1634,17 @@ pub fn main_load_fav_peers() {
             })
             .collect();
         recent.append(&mut lan);
+        // NTA: a favourite this Viewer has no stored record for (a host added from the Groups list
+        // and never connected to) was dropped. List it anyway; the Viewer fills in its name, OS and
+        // user from NTA Remote's group list.
+        let missing: Vec<String> = favs
+            .iter()
+            .filter(|id| recent.iter().all(|r| &r.0 != *id))
+            .cloned()
+            .collect();
+        for id in missing {
+            recent.push((id, SystemTime::UNIX_EPOCH, PeerConfig::default()));
+        }
         let peers: Vec<HashMap<&str, String>> = recent
             .into_iter()
             .map(|(id, _, p)| peer_to_map(id, p))

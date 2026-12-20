@@ -8,6 +8,9 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
+import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
+import 'package:desktop_multi_window/desktop_multi_window.dart';
+import 'package:flutter_hbb/main.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:get/get.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -516,7 +519,10 @@ Future<void> ntaApplyName(String id) async {
     if (bind.mainGetPeerOptionSync(id: id, key: 'alias') != name) {
       await bind.mainSetPeerAlias(id: id, alias: name);
     }
-    final label = PeerStringOption.find(id, 'tabLabel');
+    final label = DesktopTab.tablabelGetter(id); // shared per computer: updates the visible tab
     if (label.value != name) label.value = name;
+    if (kWindowId != null) {
+      WindowController.fromWindowId(kWindowId!).setTitle(getWindowNameWithId(id));
+    }
   } catch (_) {}
 }

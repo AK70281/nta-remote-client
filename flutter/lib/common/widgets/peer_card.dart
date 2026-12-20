@@ -1009,6 +1009,7 @@ abstract class BasePeerCard extends StatelessWidget {
           if (!favs.contains(id)) {
             favs.add(id);
             await bind.mainStoreFav(favs: favs);
+            bind.mainLoadFavPeers(); // NTA: refresh the Favourites list straight away
           }
           showToast(translate('Successful'));
         }();
@@ -1106,7 +1107,7 @@ class RecentPeerCard extends BasePeerCard {
     if (!favs.contains(peer.id)) {
       menuItems.add(_addFavAction(peer.id));
     } else {
-      menuItems.add(_rmFavAction(peer.id, () async {}));
+      menuItems.add(_rmFavAction(peer.id, () async => bind.mainLoadFavPeers()));
     }
 
     if (gFFI.userModel.userName.isNotEmpty) {
