@@ -71,11 +71,20 @@ pub fn build_number() -> &'static str {
     option_env!("NTA_BUILD").unwrap_or("dev")
 }
 
+/// The NTA version people see, "V0.40.0" ("dev" for local builds).
+pub fn version() -> String {
+    match option_env!("NTA_VERSION") {
+        Some(v) if !v.is_empty() => format!("V{v}"),
+        _ => "dev".to_owned(),
+    }
+}
+
 /// Adds the NTA app's variant and build number to the system info hosts send the manager.
 pub fn add_sysinfo(v: &mut Value) {
     if let Some(variant) = VARIANT {
         v["nta_variant"] = Value::from(variant);
         v["nta_build"] = Value::from(build_number());
+        v["nta_version"] = Value::from(version());
     }
 }
 

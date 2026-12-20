@@ -434,7 +434,9 @@ class NtaViewerBrand extends StatelessWidget {
           const Text('NTA Remote Connect',
               style: TextStyle(color: Color(0xFFD0144A), fontWeight: FontWeight.w600, fontSize: 17, height: 1.2)),
           const SizedBox(height: 4),
-          Text('Build number: ${bind.mainGetNtaBuild()}', style: TextStyle(fontSize: 12.5, color: muted, height: 1.2)),
+          Tooltip(
+              message: 'Build ${bind.mainGetNtaBuild()}',
+              child: Text('Version ${bind.mainGetNtaVersion()}', style: TextStyle(fontSize: 12.5, color: muted, height: 1.2))),
         ],
       ),
     );

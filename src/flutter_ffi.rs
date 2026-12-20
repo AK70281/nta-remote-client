@@ -1001,6 +1001,11 @@ pub fn main_get_nta_build() -> SyncReturn<String> {
     SyncReturn(crate::nta::build_number().to_owned())
 }
 
+/// NTA: this app's NTA version ("V0.40.0"), shown in the Viewer header.
+pub fn main_get_nta_version() -> SyncReturn<String> {
+    SyncReturn(crate::nta::version())
+}
+
 /// NTA: speaker / headphone devices, for the Viewer's voice-call settings.
 pub fn main_get_sound_outputs() -> Vec<String> {
     #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "linux")))]
