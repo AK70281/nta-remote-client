@@ -2,9 +2,10 @@
 # Windows 10 and 11. Needs the Roslyn C# compiler that comes with Visual Studio / Build Tools
 # (on GitHub's windows-2022 runners it is already there).
 #
-#   pwsh nta/setup/build.ps1 [-Build 123] [-Out nta/setup/out/NTARemoteHostSetup-x64.exe]
+#   pwsh nta/setup/build.ps1 [-Build 123] [-Version 0.40.1] [-Out nta/setup/out/NTARemoteHostSetup-x64.exe]
 param(
   [string]$Build = '0',
+  [string]$Version = $env:NTA_VERSION, # shown to people as V<version>; empty = "dev"
   [string]$Out = (Join-Path $PSScriptRoot 'out\NTARemoteHostSetup-x64.exe')
 )
 $ErrorActionPreference = 'Stop'
@@ -25,10 +26,11 @@ if (-not (Test-Path (Join-Path $refs 'mscorlib.dll'))) { $refs = Join-Path $env:
 $obj = Join-Path $root 'obj'
 New-Item -ItemType Directory -Force -Path $obj, (Split-Path $Out) | Out-Null
 $n = [int]($Build -replace '[^0-9]', '0')
+$label = if ($Version) { "V$Version" } else { 'dev' }
 Set-Content -Path (Join-Path $obj 'Version.cs') -Encoding UTF8 -Value @(
   '[assembly: System.Reflection.AssemblyVersion("1.0.' + $n + '.0")]'
   '[assembly: System.Reflection.AssemblyFileVersion("1.0.' + $n + '.0")]'
-  '[assembly: System.Reflection.AssemblyInformationalVersion("1.0.' + $n + '")]'
+  '[assembly: System.Reflection.AssemblyInformationalVersion("' + $label + '")]'
 )
 
 $sources = @(Get-ChildItem (Join-Path $root 'src\*.cs') | ForEach-Object FullName) + (Join-Path $obj 'Version.cs')
@@ -45,4 +47,4 @@ foreach ($r in 'mscorlib', 'System', 'System.Core', 'System.Drawing', 'System.Wi
 & $csc @cscArgs @sources
 if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)" }
 $hash = (Get-FileHash $Out -Algorithm SHA256).Hash.ToLower()
-Write-Host "Built $Out (1.0.$n, $((Get-Item $Out).Length) bytes, sha256 $hash)"
+Write-Host "Built $Out ($label, 1.0.$n, $((Get-Item $Out).Length) bytes, sha256 $hash)"

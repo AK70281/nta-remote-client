@@ -904,6 +904,25 @@ abstract class BasePeerCard extends StatelessWidget {
     );
   }
 
+  /// NTA: the Viewer renames the computer on NTA Remote, for people who may; a local name would be
+  /// replaced by the one from NTA Remote. Other builds keep RustDesk's local name.
+  void _addRename(List<MenuEntryBase<String>> menuItems) {
+    if (!bind.isOutgoingOnly()) {
+      if (isMobile || isDesktop || isWebDesktop) {
+        menuItems.add(_renameAction(peer.id));
+      }
+      return;
+    }
+    if (!ntaCanRename.contains(peer.id)) return;
+    menuItems.add(MenuEntryButton<String>(
+      childBuilder: (TextStyle? style) =>
+          Text(translate('Rename'), style: style),
+      proc: () => ntaRenameDialog(peer.id),
+      padding: menuPadding,
+      dismissOnClicked: true,
+    ));
+  }
+
   @protected
   MenuEntryBase<String> _removeAction(String id) {
     return MenuEntryButton<String>(
@@ -1097,9 +1116,7 @@ class RecentPeerCard extends BasePeerCard {
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
-    if (isMobile || isDesktop || isWebDesktop) {
-      menuItems.add(_renameAction(peer.id));
-    }
+    _addRename(menuItems);
     if (await bind.mainPeerHasPassword(id: peer.id)) {
       menuItems.add(_unrememberPasswordAction(peer.id));
     }
@@ -1140,9 +1157,7 @@ class FavoritePeerCard extends BasePeerCard {
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
-    if (isMobile || isDesktop || isWebDesktop) {
-      menuItems.add(_renameAction(peer.id));
-    }
+    _addRename(menuItems);
     if (await bind.mainPeerHasPassword(id: peer.id)) {
       menuItems.add(_unrememberPasswordAction(peer.id));
     }
@@ -1359,8 +1374,6 @@ class MyGroupPeerCard extends BasePeerCard {
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
-    // menuItems.add(MenuEntryDivider());
-    // menuItems.add(_renameAction(peer.id));
     // if (await bind.mainPeerHasPassword(id: peer.id)) {
     //   menuItems.add(_unrememberPasswordAction(peer.id));
     // }
@@ -1372,6 +1385,7 @@ class MyGroupPeerCard extends BasePeerCard {
     } else {
       menuItems.add(_rmFavAction(peer.id, () async {}));
     }
+    if (bind.isOutgoingOnly()) _addRename(menuItems);
     if (gFFI.userModel.userName.isNotEmpty && !bind.isOutgoingOnly()) {
       menuItems.add(_addToAb(peer));
     }

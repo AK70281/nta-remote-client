@@ -47,9 +47,14 @@ class GroupModel {
       groupLoading.value = true;
       groupLoadError.value = "";
     }
+    final errorBefore = groupLoadError.value;
     try {
       await _pull();
       _tryHandlePullError();
+      // NTA: a background refresh that fails keeps the list as it is; the next one tries again.
+      if (quiet && groupLoadError.value.isNotEmpty) {
+        groupLoadError.value = errorBefore;
+      }
     } catch (e) {
       print("pull accessibles error: $e");
     }
@@ -99,7 +104,7 @@ class GroupModel {
         .map((e) => e.online = true)
         .toList();
     groupLoadError.value = '';
-    ntaSyncFromGroup(_ntaLastPayloads, () => pull(force: false, quiet: true)); // NTA
+    ntaSyncFromGroup(_ntaLastPayloads, () => pull(quiet: true)); // NTA
     _callbackPeerUpdate();
   }
 

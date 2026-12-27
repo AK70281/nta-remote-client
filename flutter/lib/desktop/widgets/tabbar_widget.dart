@@ -199,6 +199,41 @@ class DesktopTabController {
     return false;
   }
 
+  /// NTA: how often tabs were moved, so the page view knows its cached page order is stale.
+  int moves = 0;
+
+  /// NTA: session tabs can be dragged into another order; the home, install and connection
+  /// manager tabs stay put.
+  bool get canReorder =>
+      tabType == DesktopTabType.remoteScreen ||
+      tabType == DesktopTabType.fileTransfer ||
+      tabType == DesktopTabType.viewCamera ||
+      tabType == DesktopTabType.portForward ||
+      tabType == DesktopTabType.terminal;
+
+  /// NTA: move the tab at [from] to [to] (its index after the move). The selected tab stays selected.
+  void move(int from, int to) {
+    final len = state.value.tabs.length;
+    if (from < 0 || from >= len || to < 0 || to >= len || from == to) return;
+    final before = state.value.selected;
+    var selected = before;
+    if (selected == from) {
+      selected = to;
+    } else if (from < selected && to >= selected) {
+      selected -= 1;
+    } else if (from > selected && to <= selected) {
+      selected += 1;
+    }
+    moves += 1;
+    state.update((val) {
+      val!.tabs.insert(to, val.tabs.removeAt(from));
+      val.selected = selected;
+    });
+    // In the same frame as the reordered pages, so no other session flashes up.
+    final pages = state.value.pageController;
+    if (selected != before && pages.hasClients) pages.jumpToPage(selected);
+  }
+
   void closeBy(String? key) {
     if (!isDesktop) return;
     assert(onRemoved != null);
@@ -581,6 +616,7 @@ class _DesktopTabState extends State<DesktopTab>
   }
 
   List<Widget> _tabWidgets = [];
+  int _tabMoves = 0; // NTA: controller.moves when _tabWidgets was built
   Widget _buildPageView() {
     final child = Container(
         child: Obx(() => PageView(
@@ -597,6 +633,13 @@ class _DesktopTabState extends State<DesktopTab>
               /// to-do refactor, separate connection state and UI state for remote session.
               /// [workaround] PageView children need an immutable list, after it has been passed into PageView
               final tabLen = state.value.tabs.length;
+              if (_tabMoves != controller.moves) {
+                // NTA: tabs were reordered. A new list in the new order; the pages have keys and stay
+                // alive, so running sessions move with their tabs.
+                _tabMoves = controller.moves;
+                _tabWidgets = state.value.tabs.map((v) => v.page).toList();
+                return _tabWidgets;
+              }
               if (tabLen == _tabWidgets.length) {
                 return _tabWidgets;
               } else if (_tabWidgets.isNotEmpty &&
@@ -1006,14 +1049,10 @@ class _ListView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Obx(() => ListView(
-        controller: state.value.scrollController,
-        scrollDirection: Axis.horizontal,
-        shrinkWrap: true,
-        physics: const BouncingScrollPhysics(),
-        children: isHideSingleItem()
-            ? List.empty()
-            : state.value.tabs.asMap().entries.map((e) {
+    return Obx(() {
+      final children = isHideSingleItem()
+          ? <Widget>[]
+          : state.value.tabs.asMap().entries.map((e) {
                 final index = e.key;
                 final tab = e.value;
                 final label = labelGetter == null
@@ -1053,11 +1092,49 @@ class _ListView extends StatelessWidget {
                   ),
                 );
                 return GestureDetector(
+                  key: controller.canReorder ? ValueKey('tab-${tab.key}') : null,
                   onPanStart: (e) {},
-                  child: child,
+                  child: controller.canReorder
+                      ? _TabDragListener(index: index, child: child)
+                      : child,
                 );
-              }).toList()));
+              }).toList();
+      if (controller.canReorder) {
+        // NTA: drag a tab to move it, as in a web browser.
+        return ReorderableListView(
+          scrollController: state.value.scrollController,
+          scrollDirection: Axis.horizontal,
+          shrinkWrap: true,
+          physics: const BouncingScrollPhysics(),
+          buildDefaultDragHandles: false,
+          onReorderStart: (index) {
+            if (index != state.value.selected) controller.jumpTo(index);
+          },
+          // [to] still counts the dragged tab at its old place.
+          onReorder: (from, to) =>
+              controller.move(from, to > from ? to - 1 : to),
+          children: children,
+        );
+      }
+      return ListView(
+          controller: state.value.scrollController,
+          scrollDirection: Axis.horizontal,
+          shrinkWrap: true,
+          physics: const BouncingScrollPhysics(),
+          children: children);
+    });
   }
+}
+
+/// NTA: starts moving a tab as soon as the mouse drags it. Touch keeps scrolling the tab bar.
+class _TabDragListener extends ReorderableDragStartListener {
+  const _TabDragListener({required super.index, required super.child});
+
+  @override
+  MultiDragGestureRecognizer createRecognizer() =>
+      ImmediateMultiDragGestureRecognizer(
+          debugOwner: this,
+          supportedDevices: const {ui.PointerDeviceKind.mouse});
 }
 
 class _Tab extends StatefulWidget {

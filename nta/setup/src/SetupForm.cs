@@ -129,7 +129,7 @@ namespace NtaRemoteHostSetup
             var footer = new Panel { Location = new Point(0, ClientSize.Height - S(68)), Size = new Size(ClientSize.Width, S(68)), BackColor = Theme.Panel };
             footerNote = new Label
             {
-                Text = (customServer ? "Server: " + api.Server + "   " : "") + "v" + Program.Version,
+                Text = (customServer ? "Server: " + api.Server + "   " : "") + Program.VersionLabel,
                 Font = smallFont, ForeColor = customServer ? Theme.Warn : Theme.Muted, AutoSize = false,
                 Location = new Point(S(26), S(24)), Size = new Size(S(240), S(22)), AutoEllipsis = true,
             };
@@ -475,6 +475,12 @@ namespace NtaRemoteHostSetup
                 if (tfaSecret != null) { code.SelectAll(); code.Focus(); }
                 else password.Focus();
             }
+            catch (Exception ex)
+            {
+                SetBusy(false, null);
+                signInError.Text = "Sign-in did not work: " + ex.Message;
+                Program.Log("Sign-in failed: " + ex);
+            }
             if (page == Page.SignIn && tfaSecret != null) secondary.Text = "Back";
         }
 
@@ -508,6 +514,7 @@ namespace NtaRemoteHostSetup
                 if (ex.Status == 401) { accessToken = null; ShowSignIn(); }
                 signInError.Text = ex.Message;
                 if (page == Page.Choose) chooseError.Text = ex.Message;
+                Program.Log("Loading groups failed: " + ex.Message);
             }
         }
 

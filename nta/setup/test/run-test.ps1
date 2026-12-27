@@ -119,6 +119,23 @@ try {
     if (Test-Path 'C:\Program Files\NTA-Remote-Host\NTA-Remote-Host.exe') { Fail 'installed with a wrong link' }
     Write-Host 'OK: a wrong link is refused (exit code 10), nothing installed.'
 
+    # No connection at sign-in: an explained ApiException, not the WebException that crashed the app.
+    # Windows PowerShell 5.1 runs the setup app's own code on .NET Framework, as on a customer's PC.
+    $probe = @'
+param($Exe)
+$a = [Reflection.Assembly]::LoadFrom($Exe)
+$t = $a.GetTypes() | Where-Object { $_.Name -eq 'Api' }
+$body = New-Object 'System.Collections.Generic.Dictionary[string,object]'
+$body['username'] = 'x'
+try { [Activator]::CreateInstance($t, 'http://127.0.0.1:9').Call('POST', '/api/login', $null, $body) | Out-Null; 'no error' }
+catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; $e.GetType().Name + ': ' + $e.Message }
+'@
+    $probeFile = Join-Path $work 'probe.ps1'
+    Set-Content -Path $probeFile -Value $probe -Encoding ascii
+    $said = powershell.exe -NoProfile -ExecutionPolicy Bypass -File $probeFile -Exe $Exe | Out-String
+    if ($said -notmatch 'ApiException: Could not connect to 127\.0\.0\.1') { Fail "no connection at sign-in gave: $said" }
+    Write-Host 'OK: no connection at sign-in is explained, not a crash.'
+
     # 2. Install and enrol.
     $code2 = Run-Silent @('--silent', '--token', $token, '--name', 'CI Runner PC 1')
     if ($code2 -ne 0) { ShowLog; Write-Host (Mask (Get-Content (Join-Path $work 'silent.out') -Raw)); Fail "silent install exit code $code2" }

@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
@@ -369,6 +370,9 @@ class _NtaConnectionSettingsState extends State<NtaConnectionSettings> {
 /// `ntaNames`: host ID -> the name set in NTA Remote. `ntaInSession`: host IDs someone is connected to.
 final Map<String, String> ntaNames = {};
 final RxSet<String> ntaInSession = <String>{}.obs;
+
+/// NTA: hosts the signed-in person may rename (Manage on the host's group; the manager decides).
+final Set<String> ntaCanRename = {};
 Timer? _ntaGroupRefresh;
 
 /// Called after every group pull: keeps each host's local alias equal to its NTA Remote name, so
@@ -383,6 +387,11 @@ void ntaSyncFromGroup(List<dynamic> payloads, Future<void> Function() repull) {
       if (bind.mainGetPeerOptionSync(id: id, key: 'alias') != name) {
         bind.mainSetPeerAlias(id: id, alias: name);
       }
+    }
+    if (p.info['nta_manage'] == true) {
+      ntaCanRename.add(id);
+    } else {
+      ntaCanRename.remove(id);
     }
     final conns = p.info['nta_conns'];
     if (conns is num && conns > 0) busy.add(id);
@@ -527,4 +536,66 @@ Future<void> ntaApplyName(String id) async {
       WindowController.fromWindowId(kWindowId!).setTitle(getWindowNameWithId(id));
     }
   } catch (_) {}
+}
+
+/// NTA: asks for a new name for [id] and saves it on NTA Remote, so everyone sees it: the website,
+/// every Viewer and the host itself.
+void ntaRenameDialog(String id) {
+  final oldName = ntaNames[id] ?? bind.mainGetPeerOptionSync(id: id, key: 'alias');
+  renameDialog(
+    oldName: oldName,
+    validator: (v) {
+      final name = (v ?? '').trim();
+      if (name.isEmpty) return 'Enter a name.';
+      if (name.length > 80) return 'Use at most 80 characters.';
+      return null;
+    },
+    onSubmit: (name) async {
+      if (name == oldName) return;
+      final error = await _ntaRename(id, name);
+      showToast(error.isEmpty ? 'Renamed to $name' : error);
+    },
+  );
+}
+
+/// Returns an empty string when the name was saved, otherwise what went wrong.
+Future<String> _ntaRename(String id, String name) async {
+  const failed = 'The name was not changed';
+  try {
+    final api = await bind.mainGetApiServer();
+    final headers = getHttpHeaders()..['Content-Type'] = 'application/json';
+    final resp = await http
+        .post(Uri.parse('$api/api/nta/peer-name'), headers: headers, body: jsonEncode({'id': id, 'name': name}))
+        .timeout(const Duration(seconds: 15));
+    if (resp.statusCode != 200) {
+      var why = '';
+      try {
+        why = (jsonDecode(utf8.decode(resp.bodyBytes))['error'] ?? '').toString();
+      } catch (_) {}
+      return why.isEmpty ? '$failed (${resp.statusCode}).' : '$failed: $why';
+    }
+  } catch (_) {
+    return '$failed: NTA Remote could not be reached.';
+  }
+  ntaNames[id] = name;
+  await bind.mainSetPeerAlias(id: id, alias: name);
+  bind.mainLoadRecentPeers();
+  bind.mainLoadFavPeers();
+  gFFI.groupModel.pull(quiet: true);
+  // Sessions run in their own windows: retitle the tabs that are open for this computer.
+  try {
+    for (final w in await DesktopMultiWindow.getAllSubWindowIds()) {
+      DesktopMultiWindow.invokeMethod(w, kNtaEventRenamed, id).catchError((_) => null);
+    }
+  } catch (_) {}
+  return '';
+}
+
+const kNtaEventRenamed = 'nta_renamed';
+
+/// In a session window: [id] was renamed, so refresh its tab from the stored name.
+void ntaOnRenamed(String id) {
+  if (Get.isRegistered<RxString>(tag: PeerStringOption.tag(id, 'tabLabel'))) {
+    DesktopTab.tablabelGetter(id);
+  }
 }

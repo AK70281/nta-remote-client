@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Web.Script.Serialization;
 
 namespace NtaRemoteHostSetup
@@ -19,6 +20,8 @@ namespace NtaRemoteHostSetup
     /// <summary>The NTA Remote manager's HTTP API: JSON in and out, Bearer tokens.</summary>
     public class Api
     {
+        const int ConnectAttempts = 3, ConnectTimeout = 15000, ConnectRetryDelay = 2000, ReplyTimeout = 30000;
+
         public readonly string Server;
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
 
@@ -52,28 +55,49 @@ namespace NtaRemoteHostSetup
 
         string Send(string method, string path, string bearer, object body)
         {
-            var req = NewRequest(method, path, bearer);
-            req.Accept = "application/json";
-            if (body != null)
+            byte[] data = body != null ? Encoding.UTF8.GetBytes(ToJson(body)) : null;
+            for (int attempt = 1; ; attempt++)
             {
-                byte[] data = Encoding.UTF8.GetBytes(ToJson(body));
-                req.ContentType = "application/json";
-                req.ContentLength = data.Length;
-                using (var s = req.GetRequestStream()) s.Write(data, 0, data.Length);
-            }
-            else if (method == "POST")
-            {
-                req.ContentLength = 0;
-            }
-            try
-            {
-                using (var resp = (HttpWebResponse)req.GetResponse())
-                using (var r = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                    return r.ReadToEnd();
-            }
-            catch (WebException ex)
-            {
-                throw Translate(ex);
+                // Only a failure to connect is tried again: once the request may have reached the
+                // server, sending it twice could count as two sign-ins or make two links.
+                bool connecting = data != null;
+                try
+                {
+                    var req = NewRequest(method, path, bearer);
+                    req.Accept = "application/json";
+                    if (data != null)
+                    {
+                        req.ContentType = "application/json";
+                        req.ContentLength = data.Length;
+                        req.Timeout = ConnectTimeout;
+                        using (var s = req.GetRequestStream()) // connects
+                        {
+                            connecting = false;
+                            s.Write(data, 0, data.Length);
+                        }
+                        req.Timeout = ReplyTimeout;
+                    }
+                    else if (method == "POST")
+                    {
+                        req.ContentLength = 0;
+                    }
+                    using (var resp = (HttpWebResponse)req.GetResponse())
+                    using (var r = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                        return r.ReadToEnd();
+                }
+                catch (WebException ex)
+                {
+                    bool notSent = ex.Status == WebExceptionStatus.ConnectFailure
+                        || ex.Status == WebExceptionStatus.NameResolutionFailure
+                        || (connecting && ex.Status == WebExceptionStatus.Timeout);
+                    if (!notSent || attempt >= ConnectAttempts) throw Translate(ex);
+                    Program.Log("Could not connect to " + Server + " (" + ex.Status + "), trying again (" + attempt + " of " + (ConnectAttempts - 1) + ")");
+                    Thread.Sleep(ConnectRetryDelay);
+                }
+                catch (IOException ex)
+                {
+                    throw new ApiException("The connection to NTA Remote was lost: " + ex.Message, 0);
+                }
             }
         }
 
@@ -121,19 +145,25 @@ namespace NtaRemoteHostSetup
         {
             var req = (HttpWebRequest)WebRequest.Create(Server + path);
             req.Method = method;
-            req.Timeout = 30000;
-            req.ReadWriteTimeout = 30000;
+            req.Timeout = ReplyTimeout;
+            req.ReadWriteTimeout = ReplyTimeout;
             req.UserAgent = "NTA-Remote-Host-Setup/" + Program.Version;
             req.AllowAutoRedirect = false;
             if (!string.IsNullOrEmpty(bearer)) req.Headers[HttpRequestHeader.Authorization] = "Bearer " + bearer;
             return req;
         }
 
-        static ApiException Translate(WebException ex)
+        ApiException Translate(WebException ex)
         {
             var resp = ex.Response as HttpWebResponse;
             if (resp == null)
             {
+                if (ex.Status == WebExceptionStatus.ConnectFailure)
+                {
+                    string host = new Uri(Server).Host;
+                    return new ApiException("Could not connect to " + host + ". Check this computer's internet connection, and that its "
+                        + "network allows HTTPS (TCP 443) to " + host + ", then try again.", 0);
+                }
                 string why = ex.Status == WebExceptionStatus.NameResolutionFailure ? "the server name could not be found"
                     : ex.Status == WebExceptionStatus.Timeout ? "the server did not answer in time"
                     : ex.Status == WebExceptionStatus.TrustFailure || ex.Status == WebExceptionStatus.SecureChannelFailure ? "a secure connection could not be made"

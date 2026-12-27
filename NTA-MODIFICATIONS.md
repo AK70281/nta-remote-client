@@ -191,3 +191,14 @@ receives a binary must be able to get the corresponding source code. NTA meets t
 - Viewer header: brand block vertically centred with the ID card, aligned with the host list; gear on the Connect row.
 - Groups list: groups with subgroups collapse / expand (chevron), remembered in `nta-collapsed-groups`.
 - Recent / Favourites: filled from NTA Remote's group list (name, OS, user) — `ntaFillFromGroup` in `peer_model.dart`.
+
+## V0.40.1
+- Host Setup (`nta/setup`): a failed connection at sign-in no longer crashes the app. `Api.Send` opened the connection
+  outside its error handling. It now tries a failed connection three times (only when nothing was sent) and then says
+  what to check. Anything else unexpected is logged and explained instead of showing .NET's crash dialog.
+- Host Setup shows the NTA version ("V0.40.1") instead of "v1.0.<build>".
+- Rename from the Viewer: right-click a computer → Rename (Groups, Recent, Favourites), shown to people with Manage on
+  its group (`nta_manage` in `/api/peers`). It saves on NTA Remote with `POST /api/nta/peer-name`, and open session tabs
+  are retitled. It replaces RustDesk's local rename, which the next refresh undid.
+- Session tabs can be dragged into another order with the mouse (`DesktopTabController.move`, `tabbar_widget.dart`).
+- The 45-second refresh of the group list (names, "In session") did nothing after the first load; it now runs.

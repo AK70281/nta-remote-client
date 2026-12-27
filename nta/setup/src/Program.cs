@@ -43,6 +43,17 @@ namespace NtaRemoteHostSetup
             }
         }
 
+        /// <summary>The NTA version people see on every NTA app, "V0.40.1" ("dev" for local builds).</summary>
+        public static string VersionLabel
+        {
+            get
+            {
+                var a = (AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(
+                    Assembly.GetExecutingAssembly(), typeof(AssemblyInformationalVersionAttribute));
+                return a == null || a.InformationalVersion.Length == 0 ? "dev" : a.InformationalVersion;
+            }
+        }
+
         static readonly object logLock = new object();
         static readonly List<string> secrets = new List<string>();
         static string logFile;
@@ -105,12 +116,20 @@ namespace NtaRemoteHostSetup
                 return error != null ? 1 : 0;
             }
             OpenLog();
-            Log(Title + " " + Version + " started (interactive), server " + server);
+            Log(Title + " " + VersionLabel + " (" + Version + ") started (interactive), server " + server);
             if (!IsAdministrator())
             {
                 MessageBox.Show("Run " + Title + " as administrator.", Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return 2;
             }
+            // Anything unexpected in the window is logged and explained instead of showing .NET's crash dialog.
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (sender, e) =>
+            {
+                Log("Unexpected error: " + e.Exception);
+                MessageBox.Show("Something went wrong: " + Redact(e.Exception.Message) + "\n\nClose " + Title + " and run it again. "
+                    + "Details are in %ProgramData%\\NTA Remote\\setup.log.", Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            };
             Application.Run(new SetupForm(new Api(server), server != DefaultServer));
             return 0;
         }
@@ -127,7 +146,7 @@ namespace NtaRemoteHostSetup
         static int RunSilent(string server, string token, string name)
         {
             OpenLog();
-            Log(Title + " " + Version + " started (silent), server " + server + ", name " + name);
+            Log(Title + " " + VersionLabel + " (" + Version + ") started (silent), server " + server + ", name " + name);
             if (!IsAdministrator())
             {
                 Say("Error: run as administrator.");

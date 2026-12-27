@@ -8,6 +8,7 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/main.dart';
 import 'package:flutter_hbb/models/input_model.dart';
+import 'package:flutter_hbb/nta.dart';
 
 /// must keep the order
 // ignore: constant_identifier_names
@@ -462,7 +463,17 @@ class RustDeskMultiWindowManager {
 
   void setMethodHandler(
       Future<dynamic> Function(MethodCall call, int fromWindowId)? handler) {
-    DesktopMultiWindow.setMethodHandler(handler);
+    if (handler == null) {
+      DesktopMultiWindow.setMethodHandler(null);
+      return;
+    }
+    DesktopMultiWindow.setMethodHandler((call, fromWindowId) async {
+      if (call.method == kNtaEventRenamed) {
+        ntaOnRenamed(call.arguments.toString());
+        return null;
+      }
+      return await handler(call, fromWindowId);
+    });
   }
 
   Future<void> closeAllSubWindows() async {
