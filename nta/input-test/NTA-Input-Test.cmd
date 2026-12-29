@@ -60,11 +60,10 @@ public static class NtaInput {
     bool moved = ok && Try(out n); stop = true; t.Join(1000); return moved;
   }
   public static string Check() {
+    // SendInput reports success even while Windows blocks input, so only the pointer's movement counts.
     uint n; if (Try(out n)) return "OK";
-    if (n == 0) return "WINDOWS-BLOCK";
     Thread.Sleep(100); if (Try(out n)) return "OK";       // one miss can be someone moving the mouse back
-    if (n == 0) return "WINDOWS-BLOCK";
-    return TryInFront() ? "FILTER-CAN-PASS" : "FILTER-CANNOT-PASS";
+    return TryInFront() ? "BLOCKED-FIXABLE" : "BLOCKED-NOT-FIXABLE";
   }
 }
 '@

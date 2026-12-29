@@ -1,4 +1,4 @@
-# Checks nta/input-test on a throwaway Windows machine against stand-ins for another remote tool.
+# Checks nta/input-test on throwaway Windows machines against stand-ins for another remote tool.
 name: NTA input test
 on:
   push:
@@ -9,22 +9,25 @@ jobs:
   test:
     runs-on: windows-2022
     timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mode: none, want: OK }
+          - { mode: filter, want: BLOCKED-FIXABLE }
+          - { mode: windows, want: BLOCKED-NOT-FIXABLE }
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: nta/input-test }
       - shell: pwsh
         run: |
-          $env:NTA_TEST_SECONDS = '5'; $bad = 0
-          foreach ($c in @(@('none','OK'), @('filter','FILTER-CAN-PASS'), @('windows','WINDOWS-BLOCK'), @('none','OK'))) {
-            $p = $null
-            if ($c[0] -ne 'none') {
-              $p = Start-Process powershell -PassThru -NoNewWindow -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','nta/input-test/blocker.ps1','-Mode',$c[0],'-Seconds','20'
-              Start-Sleep 5
-            }
-            $env:NTA_TEST_OUT = "$env:RUNNER_TEMP\r.txt"; Remove-Item $env:NTA_TEST_OUT -ErrorAction Ignore
-            cmd /c nta\input-test\NTA-Input-Test.cmd
-            $r = Get-Content $env:NTA_TEST_OUT
-            if ($r[-1] -match "^Totals: $($c[1])=\d+$") { "PASS $($c[0]) -> $($r[-1])" } else { "FAIL $($c[0]) wanted $($c[1]): $($r -join ' | ')"; $bad++ }
-            if ($p) { $p.WaitForExit() }
-          }
-          exit $bad
+          # The tool blocks from about 5 s to 13 s after its start, so the test must see OK, blocked, OK.
+          $mode = '${{ matrix.mode }}'; $want = '${{ matrix.want }}'
+          $env:NTA_TEST_SECONDS = '25'; $env:NTA_TEST_OUT = "$env:RUNNER_TEMP\r.txt"
+          $t = Start-Process cmd -PassThru -NoNewWindow -ArgumentList '/c','nta\input-test\NTA-Input-Test.cmd'
+          Start-Sleep 8
+          if ($mode -ne 'none') { powershell -NoProfile -ExecutionPolicy Bypass -File nta/input-test/blocker.ps1 -Mode $mode -Seconds 8 }
+          $t.WaitForExit()
+          $seen = @(Get-Content $env:NTA_TEST_OUT | Where-Object { $_ -match '^\d\d:' } | ForEach-Object { ($_ -split '\s+')[1] }) -join ' '
+          $expect = if ($mode -eq 'none') { 'OK' } else { "OK $want OK" }
+          if ($seen -eq $expect) { "PASS $mode -> $seen" } else { "FAIL $mode wanted '$expect', got '$seen'"; exit 1 }
