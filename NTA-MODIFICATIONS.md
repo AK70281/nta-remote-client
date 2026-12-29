@@ -202,3 +202,11 @@ receives a binary must be able to get the corresponding source code. NTA meets t
   are retitled. It replaces RustDesk's local rename, which the next refresh undid.
 - Session tabs can be dragged into another order with the mouse (`DesktopTabController.move`, `tabbar_widget.dart`).
 - The 45-second refresh of the group list (names, "In session") did nothing after the first load; it now runs.
+
+## V0.41.0
+- Who is connected: the chip on a computer in the Viewer's list shows the names (`nta_connected` in `/api/peers`, for
+  people with Connect access). A click on it, right-click → Who's connected, or the people button in the session toolbar
+  lists them (`NtaSessionList` in `nta.dart`, `GET /api/nta/sessions`) with Disconnect (`POST /api/nta/sessions/end`):
+  for anyone with Manage access, otherwise only for one's own session. The host ends the session through the
+  `disconnect` answer to its heartbeat, as RustDesk already supports; hosts need no update.
+- The group list refreshes every 15 s (was 45) so the names are current.

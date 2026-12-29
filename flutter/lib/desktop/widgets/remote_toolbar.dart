@@ -857,6 +857,16 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
     }
     if (!isWeb) toolbarItems.add(_RecordMenu());
+    if (bind.isOutgoingOnly()) {
+      toolbarItems.add(_IconMenuButton(
+        // NTA: who else is connected to this computer, with Disconnect
+        icon: const Icon(Icons.people_alt_rounded, color: Colors.white, size: 18),
+        tooltip: "Who's connected",
+        onPressed: () => ntaSessionsDialog(widget.id, widget.ffi.dialogManager),
+        color: _ToolbarTheme.blueColor,
+        hoverColor: _ToolbarTheme.hoverBlueColor,
+      ));
+    }
     toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
     final toolbarBorderRadius = BorderRadius.all(Radius.circular(4.0));
     // innerAxis: how the toolbar icons themselves flow.

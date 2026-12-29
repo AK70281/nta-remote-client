@@ -371,6 +371,9 @@ class _NtaConnectionSettingsState extends State<NtaConnectionSettings> {
 final Map<String, String> ntaNames = {};
 final RxSet<String> ntaInSession = <String>{}.obs;
 
+/// NTA: host ID -> names of the people connected to it, where the signed-in person has Connect access.
+final RxMap<String, List<String>> ntaConnected = <String, List<String>>{}.obs;
+
 /// NTA: hosts the signed-in person may rename (Manage on the host's group; the manager decides).
 final Set<String> ntaCanRename = {};
 Timer? _ntaGroupRefresh;
@@ -379,6 +382,7 @@ Timer? _ntaGroupRefresh;
 /// Recent, Favourites, tabs and window titles all show it, and records which hosts are in a session.
 void ntaSyncFromGroup(List<dynamic> payloads, Future<void> Function() repull) {
   final busy = <String>{};
+  final people = <String, List<String>>{};
   for (final p in payloads) {
     final id = p.id as String;
     final name = (p.info['device_name'] ?? '').toString().trim();
@@ -395,30 +399,200 @@ void ntaSyncFromGroup(List<dynamic> payloads, Future<void> Function() repull) {
     }
     final conns = p.info['nta_conns'];
     if (conns is num && conns > 0) busy.add(id);
+    final connected = p.info['nta_connected'];
+    if (connected is List && connected.isNotEmpty) {
+      people[id] = connected.map((e) => e.toString()).toList();
+    }
   }
   ntaInSession
     ..clear()
     ..addAll(busy);
+  ntaConnected.assignAll(people);
   // keep "in a session" current while the Viewer is open
   if (_ntaGroupRefresh == null) {
     // first group list: refresh Recent and Favourites so they pick up names, OS and users
     bind.mainLoadRecentPeers();
     bind.mainLoadFavPeers();
   }
-  _ntaGroupRefresh ??= Timer.periodic(const Duration(seconds: 45), (_) => repull());
+  _ntaGroupRefresh ??= Timer.periodic(const Duration(seconds: 15), (_) => repull());
 }
 
-/// NTA: "In session" chip for a host card.
-Widget ntaSessionChip(String id) => Obx(() => ntaInSession.contains(id)
-    ? Tooltip(
-        message: 'Someone is connected to this computer with NTA Remote',
-        child: Container(
-          margin: const EdgeInsets.only(left: 6),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-          decoration: BoxDecoration(color: const Color(0xFFB50937), borderRadius: BorderRadius.circular(8)),
-          child: const Text('In session', style: TextStyle(color: Colors.white, fontSize: 10)),
-        ))
-    : const SizedBox.shrink());
+/// NTA: chip on a host card with who is connected; a click lists them, with Disconnect.
+Widget ntaSessionChip(String id) => Obx(() {
+      if (!ntaInSession.contains(id)) return const SizedBox.shrink();
+      final people = ntaConnected[id] ?? const <String>[];
+      final label = people.isEmpty
+          ? 'In session'
+          : people.length == 1
+              ? people.first
+              : '${people.first} +${people.length - 1}';
+      final chip = Container(
+        margin: const EdgeInsets.only(left: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        constraints: const BoxConstraints(maxWidth: 110),
+        decoration: BoxDecoration(color: const Color(0xFFB50937), borderRadius: BorderRadius.circular(8)),
+        child: Text(label,
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 10)),
+      );
+      if (people.isEmpty) {
+        return Tooltip(message: 'Someone is connected to this computer with NTA Remote', child: chip);
+      }
+      return Tooltip(
+        message: 'Connected: ${people.join(', ')}',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => ntaSessionsDialog(id, gFFI.dialogManager),
+            child: chip,
+          ),
+        ),
+      );
+    });
+
+/// NTA: who is connected to [id] now, and Disconnect for those the signed-in person may end: anyone
+/// with Manage access, otherwise only their own session. NTA Remote decides and records it.
+void ntaSessionsDialog(String id, OverlayDialogManager dialogs) {
+  final name = ntaNames[id] ?? bind.mainGetPeerOptionSync(id: id, key: 'alias');
+  dialogs.show((setState, close, context) => CustomAlertDialog(
+        title: Text('Connected to ${name.isEmpty ? id : name}'),
+        content: NtaSessionList(id: id),
+        actions: [dialogButton('Close', onPressed: close)],
+        onCancel: close,
+      ));
+}
+
+class NtaSessionList extends StatefulWidget {
+  final String id;
+  const NtaSessionList({super.key, required this.id});
+  @override
+  State<NtaSessionList> createState() => _NtaSessionListState();
+}
+
+class _NtaSessionListState extends State<NtaSessionList> {
+  List<Map<String, dynamic>>? _people;
+  String _error = '';
+  int? _confirm; // the person whose Disconnect was pressed once
+  bool _loading = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  /// The answer of NTA Remote; throws a message for people when there is none.
+  Future<Map<String, dynamic>> _ask({Map<String, dynamic>? end}) async {
+    final api = await bind.mainGetApiServer();
+    final headers = getHttpHeaders()..['Content-Type'] = 'application/json';
+    final http.Response resp;
+    try {
+      resp = await (end == null
+              ? http.get(Uri.parse('$api/api/nta/sessions?id=${widget.id}'), headers: headers)
+              : http.post(Uri.parse('$api/api/nta/sessions/end'), headers: headers, body: jsonEncode(end)))
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      throw 'NTA Remote could not be reached.';
+    }
+    Map<String, dynamic> body = {};
+    try {
+      body = Map<String, dynamic>.from(jsonDecode(utf8.decode(resp.bodyBytes)));
+    } catch (_) {}
+    if (resp.statusCode != 200) {
+      final why = (body['error'] ?? '').toString();
+      throw why.isEmpty ? 'NTA Remote answered with an error (${resp.statusCode}).' : why;
+    }
+    return body;
+  }
+
+  Future<void> _load() async {
+    if (_loading) return;
+    _loading = true;
+    try {
+      final list = (await _ask())['sessions'];
+      if (!mounted) return;
+      setState(() {
+        _people = [for (final p in (list is List ? list : const [])) Map<String, dynamic>.from(p)];
+        _error = '';
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      _loading = false;
+    }
+  }
+
+  Future<void> _end(int session) async {
+    setState(() => _confirm = null);
+    try {
+      await _ask(end: {'id': widget.id, 'session': session});
+    } catch (e) {
+      showToast(e.toString());
+    }
+    await _load();
+  }
+
+  Widget _row(Map<String, dynamic> p) {
+    final muted = Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.65);
+    final session = p['id'] as int;
+    final kinds = (p['kinds'] is List ? p['kinds'] as List : const []).join(', ');
+    final since = DateTime.fromMillisecondsSinceEpoch(((p['since'] ?? 0) as num).toInt() * 1000);
+    final at = TimeOfDay.fromDateTime(since).format(context);
+    final today = DateUtils.isSameDay(since, DateTime.now());
+    final when = today ? at : '${since.year}-${'${since.month}'.padLeft(2, '0')}-${'${since.day}'.padLeft(2, '0')} $at';
+    final red = TextButton.styleFrom(foregroundColor: Colors.redAccent);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${p['name']}${p['you'] == true ? ' (you)' : ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text([kinds, 'since $when', (p['detail'] ?? '').toString()].where((e) => e.isNotEmpty).join(' · '),
+                style: TextStyle(fontSize: 12, color: muted)),
+          ]),
+        ),
+        const SizedBox(width: 12),
+        if (p['ending'] == true)
+          Text('Disconnecting…', style: TextStyle(fontSize: 12, color: muted))
+        else if (p['can_end'] == true && _confirm == session) ...[
+          TextButton(onPressed: () => setState(() => _confirm = null), child: const Text('Keep')),
+          TextButton(style: red, onPressed: () => _end(session), child: const Text('Disconnect now')),
+        ] else if (p['can_end'] == true)
+          TextButton(style: red, onPressed: () => setState(() => _confirm = session), child: const Text('Disconnect')),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final people = _people;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 420, maxHeight: 360),
+      child: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (people == null && _error.isEmpty) const LinearProgressIndicator(),
+          if (_error.isNotEmpty) Text(_error, style: const TextStyle(color: Colors.redAccent)),
+          if (people != null && people.isEmpty) const Text('Nobody is connected right now.'),
+          ...?people?.map(_row),
+          if (people != null && people.any((p) => p['can_end'] == true))
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Disconnecting ends the session. The person keeps their access and can connect again.',
+                  style: TextStyle(fontSize: 12)),
+            ),
+        ]),
+      ),
+    );
+  }
+}
 
 
 /// NTA Viewer header, left side: the NTA logo (with "National Technology Associates" in the image),

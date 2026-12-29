@@ -913,6 +913,14 @@ abstract class BasePeerCard extends StatelessWidget {
       }
       return;
     }
+    if (ntaConnected.containsKey(peer.id)) {
+      menuItems.add(MenuEntryButton<String>(
+        childBuilder: (TextStyle? style) => Text("Who's connected", style: style),
+        proc: () => ntaSessionsDialog(peer.id, gFFI.dialogManager),
+        padding: menuPadding,
+        dismissOnClicked: true,
+      ));
+    }
     if (!ntaCanRename.contains(peer.id)) return;
     menuItems.add(MenuEntryButton<String>(
       childBuilder: (TextStyle? style) =>
