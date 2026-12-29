@@ -21,11 +21,11 @@ jobs:
         with: { sparse-checkout: nta/input-test }
       - shell: pwsh
         run: |
-          # The tool blocks from about 5 s to 13 s after its start, so the test must see OK, blocked, OK.
+          # The tool blocks for 8 s in the middle, so the test must see OK, blocked, OK.
           $mode = '${{ matrix.mode }}'; $want = '${{ matrix.want }}'
-          $env:NTA_TEST_SECONDS = '25'; $env:NTA_TEST_OUT = "$env:RUNNER_TEMP\r.txt"
+          $env:NTA_TEST_SECONDS = '32'; $env:NTA_TEST_OUT = "$env:RUNNER_TEMP\r.txt"
           $t = Start-Process cmd -PassThru -NoNewWindow -ArgumentList '/c','nta\input-test\NTA-Input-Test.cmd'
-          Start-Sleep 8
+          Start-Sleep 16
           if ($mode -ne 'none') { powershell -NoProfile -ExecutionPolicy Bypass -File nta/input-test/blocker.ps1 -Mode $mode -Seconds 8 }
           $t.WaitForExit()
           $seen = @(Get-Content $env:NTA_TEST_OUT | Where-Object { $_ -match '^\d\d:' } | ForEach-Object { ($_ -split '\s+')[1] }) -join ' '
